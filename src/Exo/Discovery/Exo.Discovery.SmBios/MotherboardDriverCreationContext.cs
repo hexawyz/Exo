@@ -8,9 +8,12 @@ public sealed class MotherboardDriverCreationContext : DriverCreationContext
 {
 	private readonly SystemManagementBiosMotherboardDiscoverySubsystem _discoverySubsystem;
 
-	public ImmutableArray<MotherboardDeviceKey> DiscoveredKeys { get; }
+	public ImmutableArray<MotherboardDeviceKey> Keys { get; }
 	public SmBios SmBios => _discoverySubsystem.SmBios;
-	public SmBios.Structure.BaseboardInformation Baseboard => SmBios.BaseboardInformations[(int)DiscoveredKeys[0]];
+	public SmBios.Structure.BaseboardInformation Baseboard => SmBios.BaseboardInformations[(int)Keys[0]];
+	public string? Manufacturer => Baseboard.Manufacturer;
+	public string? Product => Baseboard.Product;
+	public string? SerialNumber => Baseboard.SerialNumber;
 
 	protected override INestedDriverRegistryProvider NestedDriverRegistryProvider => _discoverySubsystem.DriverRegistry;
 	public override ILoggerFactory LoggerFactory => _discoverySubsystem.LoggerFactory;
@@ -18,10 +21,10 @@ public sealed class MotherboardDriverCreationContext : DriverCreationContext
 	public MotherboardDriverCreationContext
 	(
 		SystemManagementBiosMotherboardDiscoverySubsystem discoverySubsystem,
-		ImmutableArray<MotherboardDeviceKey> discoveredKeys
+		ImmutableArray<MotherboardDeviceKey> keys
 	)
 	{
 		_discoverySubsystem = discoverySubsystem;
-		DiscoveredKeys = discoveredKeys;
+		Keys = keys;
 	}
 }

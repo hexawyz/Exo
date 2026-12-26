@@ -89,6 +89,7 @@
     <Project Path="src/Exo/Devices/Exo.Devices.Intel/Exo.Devices.Intel.csproj" />
     <Project Path="src/Exo/Devices/Exo.Devices.Lg.Monitors/Exo.Devices.Lg.Monitors.csproj" />
     <Project Path="src/Exo/Devices/Exo.Devices.Logitech/Exo.Devices.Logitech.csproj" />
+    <Project Path="src/Exo/Devices/Exo.Devices.Microsoft.Surface/Exo.Devices.Microsoft.Surface.csproj" Id="aad0cc7d-cadd-4ec7-9832-213ab6d03273" />
     <Project Path="src/Exo/Devices/Exo.Devices.Monitors/Exo.Devices.Monitors.csproj" />
     <Project Path="src/Exo/Devices/Exo.Devices.NVidia/Exo.Devices.NVidia.csproj" />
     <Project Path="src/Exo/Devices/Exo.Devices.Nzxt.Kraken/Exo.Devices.Nzxt.Kraken.csproj" />

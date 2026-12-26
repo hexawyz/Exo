@@ -62,6 +62,10 @@ public sealed class SystemManagementBiosMotherboardDiscoverySubsystem :
 	internal INestedDriverRegistryProvider DriverRegistry { get; }
 
 	private readonly Lock _lock;
+	// We want to retrigger arrivals once a new driver factory is added.
+	private bool _isStarted;
+	// NB: This assumes a single motherboard, which is correct in the current implementation. To be updated if we need to support multiple-MB one day.
+	private bool _hasDeviceArrived;
 
 	private SystemManagementBiosMotherboardDiscoverySubsystem
 	(
@@ -92,19 +96,9 @@ public sealed class SystemManagementBiosMotherboardDiscoverySubsystem :
 			{
 				_logger.MotherboardDiscoveryStarting();
 
-				var baseboards = SmBios.BaseboardInformations;
-				for (int i = 0; i < baseboards.Length; i++)
-				{
-					var baseboard = baseboards[i];
-					_logger.MotherboardDeviceArrival(baseboard.Manufacturer, baseboard.Product);
-					if (baseboard.Manufacturer is null) continue;
-					if (baseboard.Product is not null && _productFactories.TryGetValue(new(baseboard.Manufacturer, baseboard.Product), out var factoryId) || _manufacturerFactories.TryGetValue(new(baseboard.Manufacturer), out factoryId))
-					{
-						sink?.HandleArrival(new(this, i, factoryId));
-					}
-				}
+				ProcessArrivals(sink);
 
-				_logger.MotherboardDiscoveryStarting();
+				_logger.MotherboardDiscoveryStarted();
 			}
 		}
 		catch (Exception ex)
@@ -113,6 +107,22 @@ public sealed class SystemManagementBiosMotherboardDiscoverySubsystem :
 		}
 
 		return Task.CompletedTask;
+	}
+
+	private void ProcessArrivals(IDiscoverySink<MotherboardDeviceKey, MotherboardDiscoveryContext, MotherboardDriverCreationContext> sink)
+	{
+		var baseboards = SmBios.BaseboardInformations;
+		for (int i = 0; i < baseboards.Length; i++)
+		{
+			var baseboard = baseboards[i];
+			_logger.MotherboardDeviceArrival(baseboard.Manufacturer, baseboard.Product);
+			if (baseboard.Manufacturer is null) continue;
+			if (baseboard.Product is not null && _productFactories.TryGetValue(new(baseboard.Manufacturer, baseboard.Product), out var factoryId) || _manufacturerFactories.TryGetValue(new(baseboard.Manufacturer), out factoryId))
+			{
+				sink?.HandleArrival(new(this, i, factoryId));
+				_hasDeviceArrived = true;
+			}
+		}
 	}
 
 	public override bool TryParseFactory(ImmutableArray<CustomAttributeData> attributes, [NotNullWhen(true)] out MotherboardDriverFactoryDetails details)
@@ -204,6 +214,11 @@ public sealed class SystemManagementBiosMotherboardDiscoverySubsystem :
 			foreach (var key in parsedFactoryDetails.Manufacturers)
 			{
 				_manufacturerFactories.Add(key, factoryId);
+			}
+
+			if (_isStarted && !_hasDeviceArrived)
+			{
+				ProcessArrivals(Sink);
 			}
 		}
 		return true;

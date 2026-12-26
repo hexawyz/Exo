@@ -41,7 +41,6 @@ public sealed class SurfaceSerialHubTransport : IDisposable
 	{
 		if (request.Length < 7) throw new ArgumentException("The request is too small to contain the header.");
 		if (request.Length > 1024) throw new ArgumentException("The request buffer is too large.");
-		if (responseBuffer.Length < 4) throw new ArgumentException("The response buffer is too small.");
 		ref var header = ref Unsafe.As<byte, SurfaceSerialHubRequestHeader>(ref MemoryMarshal.GetReference(request.Span));
 		if (request.Length != Unsafe.SizeOf<SurfaceSerialHubRequestHeader>() + header.PayloadSize) throw new ArgumentException("The payload size does not match the provided request.");
 		if (request.Length >= MaximumPayloadSize) throw new ArgumentException("The request payload exceeds the maximum size.");
