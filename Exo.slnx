@@ -27,6 +27,7 @@
     <Project Path="src/DeviceTools/DeviceTools.Processors/DeviceTools.Processors.csproj" Id="3570d127-7ab6-40d5-b1fd-f07d89bdbfd9" />
     <Project Path="src/DeviceTools/DeviceTools.RawInput/DeviceTools.RawInput.csproj" />
     <Project Path="src/DeviceTools/DeviceTools.SourceGenerators/DeviceTools.SourceGenerators.csproj" />
+    <Project Path="src/DeviceTools/DeviceTools.SurfaceSerialHub/DeviceTools.SurfaceSerialHub.csproj" Id="7382fce2-6227-432c-896e-6070f6fa96ac" />
     <Project Path="src/DeviceTools/DeviceTools.Usb/DeviceTools.Usb.csproj" />
     <Project Path="src/DeviceTools/DeviceTools.WinUsb/DeviceTools.WinUsb.csproj" />
   </Folder>
