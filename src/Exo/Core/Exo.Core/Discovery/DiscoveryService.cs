@@ -3,8 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
-using System.Text.Json.Serialization.Metadata;
-using System.Threading;
 
 namespace Exo.Discovery;
 

@@ -1,4 +1,4 @@
-﻿namespace Exo.Discovery;
+namespace Exo.Discovery;
 
 public readonly struct SystemMemoryDeviceKey : IEquatable<SystemMemoryDeviceKey>
 {

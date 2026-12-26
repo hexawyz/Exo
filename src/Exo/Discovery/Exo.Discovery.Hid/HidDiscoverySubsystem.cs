@@ -213,7 +213,7 @@ public sealed class HidDiscoverySubsystem :
 			{
 				if (_vendorFactories.ContainsKey(key))
 				{
-					_logger.HidVendorRegisteredTwice(key.VendorIdSource, key.VendorId);
+					_logger.HidVendorRegistrationConflict(key.VendorIdSource, key.VendorId);
 					goto Failed;
 				}
 			}

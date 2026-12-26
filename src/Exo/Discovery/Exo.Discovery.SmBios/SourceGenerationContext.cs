@@ -9,6 +9,7 @@ namespace Exo.Discovery;
 	PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
 	DictionaryKeyPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(RamModuleDriverFactoryDetails))]
+[JsonSerializable(typeof(MotherboardDriverFactoryDetails))]
 internal partial class SourceGenerationContext : JsonSerializerContext
 {
 }

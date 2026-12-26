@@ -16,6 +16,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\..\..\DeviceTools\DeviceTools.Firmware\DeviceTools.Firmware.csproj" />
 		<ProjectReference Include="..\Exo.Discovery.Root\Exo.Discovery.Root.csproj" />
+		<ProjectReference Include="..\Exo.Discovery.System\Exo.Discovery.System.csproj" />
 	</ItemGroup>
 
 </Project>

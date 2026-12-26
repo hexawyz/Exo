@@ -51,7 +51,7 @@ internal static partial class LoggerExtensions
 	);
 
 	[LoggerMessage(Level = LogLevel.Error, Message = "A factory for {VendorIdSource} Vendor ID {VendorId:X4} was already registered.")]
-	public static partial void HidVendorRegisteredTwice
+	public static partial void HidVendorRegistrationConflict
 	(
 		this ILogger logger,
 		VendorIdSource vendorIdSource,
