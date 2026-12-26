@@ -1,0 +1,16 @@
+{
+	// Fan 1
+	"18951a24-00e5-489e-b400-dbaf5f55a8b0": {
+		"nameStringId": "96248f2b-3504-4feb-80df-8b49f2f1ebe0",
+		"category": "fan",
+		"minimumValue": 0,
+		"maximumValue": 5500
+	},
+	// Fan 2
+	"2d8e983e-f2c8-4ede-a138-145eccab1171": {
+		"nameStringId": "f3a31701-859b-4eff-8ae8-65af35aaca69",
+		"category": "fan",
+		"minimumValue": 0,
+		"maximumValue": 5500
+	}
+}
