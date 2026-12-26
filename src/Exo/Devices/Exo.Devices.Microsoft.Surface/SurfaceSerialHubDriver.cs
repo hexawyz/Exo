@@ -25,6 +25,18 @@ public partial class SurfaceSerialHubDriver : Driver, IDeviceDriver<IGenericDevi
 		CancellationToken cancellationToken
 	)
 	{
+		// Looking for the integration devices simultaneously checks that the device is a Surface
+		// and provides us with a value that is looking more like an identifier than the SMBIOS product name.
+		// There are multiple specific identifiers for Surface devices: SMBIOS Baseboard Product, SMBIOS System Information SKU Number, and the name bound to ACPI \_SB.WSID.
+		// To be honest, there are also multiple serial numbers. We do take the one of the Motherboard here, but the enclosure/system have a different one.
+		// The one reported by tools is of course the one from System Information, but that does not relate to the Motherboard itself.
+		var samDevices = await DeviceQuery.FindAllAsync(DeviceObjectKind.Device, [/*Properties.System.Devices.MatchingDeviceId, Properties.System.Devices.HardwareIds*/], Properties.System.Devices.ClassGuid == DeviceClassGuids.System & Properties.System.Devices.BiosDeviceName == @"\_SB.WSID", cancellationToken).ConfigureAwait(false);
+		if (samDevices.Length == 0) throw new InvalidOperationException("Could not find the Surface Integration device.");
+		if (samDevices.Length > 1) throw new InvalidOperationException("Lookup of the Surface Integration Device returned more than one match.");
+
+		var samDevice = samDevices[0];
+		string acpiDeviceName = ExtractAcpiDeviceName(samDevice.Id);
+
 		var sshDeviceInterfaces = await DeviceQuery.FindAllAsync(DeviceObjectKind.DeviceInterface, Properties.System.Devices.InterfaceClassGuid == SurfaceSerialHubTransport.DeviceInterfaceClassGuid, cancellationToken).ConfigureAwait(false);
 		if (sshDeviceInterfaces.Length == 0) throw new MissingKernelDriverException("Surface Laptop Studio");
 		if (sshDeviceInterfaces.Length > 1) throw new InvalidOperationException("More than one device interface found for the Surface Serial Hub. This is an unknown and therefore unsupported configuration.");
@@ -34,13 +46,21 @@ public partial class SurfaceSerialHubDriver : Driver, IDeviceDriver<IGenericDevi
 		{
 			var version = await transport.GetVersionAsync(cancellationToken);
 			logger.SurfaceSerialHubFoundVersion(version);
-			return new(keys, new SurfaceSerialHubDriver(logger, transport, product, serialNumber));
+			return new(keys, new SurfaceSerialHubDriver(logger, transport, samDevice.Id, acpiDeviceName, product, serialNumber));
 		}
 		catch
 		{
 			transport.Dispose();
 			throw;
 		}
+	}
+
+	private static string ExtractAcpiDeviceName(string deviceId)
+	{
+		if (!deviceId.StartsWith(@"ACPI\")) throw new InvalidOperationException("Expected the Surface Integration to have an ACPI device name.");
+		var acpiId = deviceId.AsSpan(5);
+		int slashIndex = acpiId.IndexOf('\\');
+		return (slashIndex >= 0 ? acpiId[..slashIndex] : acpiId).ToString();
 	}
 
 	private readonly ILogger<SurfaceSerialHubDriver> _logger;
@@ -57,8 +77,8 @@ public partial class SurfaceSerialHubDriver : Driver, IDeviceDriver<IGenericDevi
 	IDeviceFeatureSet<IGenericDeviceFeature> IDeviceDriver<IGenericDeviceFeature>.Features => _genericFeatures;
 	IDeviceFeatureSet<ISensorDeviceFeature> IDeviceDriver<ISensorDeviceFeature>.Features => _sensorFeatures;
 
-	public SurfaceSerialHubDriver(ILogger<SurfaceSerialHubDriver> logger, SurfaceSerialHubTransport transport, string productName, string serialNumber)
-		: base(productName, new("SurfaceSerialHub", productName, productName, serialNumber))
+	public SurfaceSerialHubDriver(ILogger<SurfaceSerialHubDriver> logger, SurfaceSerialHubTransport transport, string deviceName, string acpiDeviceName, string productName, string serialNumber)
+		: base(productName, new("SurfaceSerialHub", deviceName, acpiDeviceName, serialNumber))
 	{
 		_logger = logger;
 		_transport = transport;
