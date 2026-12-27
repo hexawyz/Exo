@@ -2,16 +2,25 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using DeviceTools;
+using DeviceTools.Acpi;
 using DeviceTools.SurfaceSerialHub;
 using Exo.Discovery;
 using Exo.Features;
+using Exo.Features.PowerManagement;
 using Exo.Features.Sensors;
 using Exo.Sensors;
 using Microsoft.Extensions.Logging;
 
 namespace Exo.Devices.Microsoft.Surface;
 
-public partial class SurfaceSerialHubDriver : Driver, IDeviceDriver<IGenericDeviceFeature>, IDeviceDriver<ISensorDeviceFeature>, IDeviceSerialNumberFeature, ISensorsFeature
+public partial class SurfaceSerialHubDriver :
+	Driver,
+	IDeviceDriver<IGenericDeviceFeature>,
+	IDeviceDriver<IPowerManagementDeviceFeature>,
+	IDeviceDriver<ISensorDeviceFeature>,
+	IDeviceSerialNumberFeature,
+	IBatteryStateDeviceFeature,
+	ISensorsFeature
 {
 	[DiscoverySubsystem<SystemManagementBiosMotherboardDiscoverySubsystem>]
 	[ProductName("Microsoft Corporation", "Surface Laptop Studio")]
@@ -44,11 +53,28 @@ public partial class SurfaceSerialHubDriver : Driver, IDeviceDriver<IGenericDevi
 		var transport = new SurfaceSerialHubTransport(sshDeviceInterfaces[0].Id);
 		try
 		{
-			var version = await transport.GetVersionAsync(cancellationToken);
+			var version = await transport.GetVersionAsync(cancellationToken).ConfigureAwait(false);
 			logger.SurfaceSerialHubFoundVersion(version);
-			int fanCount = await transport.GetFanCount(cancellationToken);
+			var batteryDeviceStatus = await transport.GetBatteryDeviceStatus(cancellationToken).ConfigureAwait(false);
+			bool hasBattery = (batteryDeviceStatus & DeviceStatus.Present) != 0;
+			BatteryInformationExtendedRevision1 batteryInfo;
+			DeviceTools.Acpi.BatteryStatus batteryState;
+			bool isPsuConnected;
+			if (hasBattery)
+			{
+				batteryInfo = await transport.GetBatteryInformation(cancellationToken).ConfigureAwait(false);
+				batteryState = await transport.GetBatteryStatus(cancellationToken).ConfigureAwait(false);
+				isPsuConnected = await transport.IsPsuConnected(cancellationToken).ConfigureAwait(false);
+			}
+			else
+			{
+				batteryInfo = default;
+				batteryState = default;
+				isPsuConnected = false;
+			}
+			int fanCount = await transport.GetFanCount(cancellationToken).ConfigureAwait(false);
 			if (fanCount > FanSpeedSensorIds.Count) throw new InvalidOperationException($"Configurations with {fanCount} are not supported yet.");
-			return new(keys, new SurfaceSerialHubDriver(logger, transport, fanCount, samDevice.Id, acpiDeviceName, product, serialNumber));
+			return new(keys, new SurfaceSerialHubDriver(logger, transport, hasBattery, batteryInfo, batteryState, isPsuConnected, fanCount, samDevice.Id, acpiDeviceName, product, serialNumber));
 		}
 		catch
 		{
@@ -67,23 +93,62 @@ public partial class SurfaceSerialHubDriver : Driver, IDeviceDriver<IGenericDevi
 
 	private readonly ILogger<SurfaceSerialHubDriver> _logger;
 	private readonly SurfaceSerialHubTransport _transport;
+	private BatteryInformationExtendedRevision1 _batteryInformation;
+	private DeviceTools.Acpi.BatteryStatus _batteryState;
+	private readonly bool _isPsuConnected;
 	private readonly byte[] _requestResponseBuffer;
 	private readonly ImmutableArray<ISensor> _sensors;
 	private readonly IDeviceFeatureSet<IGenericDeviceFeature> _genericFeatures;
+	private readonly IDeviceFeatureSet<IPowerManagementDeviceFeature> _powerManagementFeatures;
 	private readonly IDeviceFeatureSet<ISensorDeviceFeature> _sensorFeatures;
 
 	public override DeviceCategory DeviceCategory => DeviceCategory.Motherboard;
 	string IDeviceSerialNumberFeature.SerialNumber => ConfigurationKey.UniqueId!;
 
+	Features.BatteryState IBatteryStateDeviceFeature.BatteryState => new()
+	{
+		Level = (float)((double)_batteryState.RemainingCapacity / _batteryInformation.LastFullChargeCapacity),
+		BatteryStatus = (_batteryState.State & DeviceTools.Acpi.BatteryState.Discharging) != 0 ?
+			Features.BatteryStatus.Discharging :
+			_batteryState.PresentRate > 0 ?
+				Features.BatteryStatus.Charging :
+				Features.BatteryStatus.Idle,
+		ExternalPowerStatus = _isPsuConnected ? ExternalPowerStatus.IsConnected : ExternalPowerStatus.IsDisconnected,
+	};
+
 	ImmutableArray<ISensor> ISensorsFeature.Sensors => _sensors;
+
+	event Action<Driver, Features.BatteryState> IBatteryStateDeviceFeature.BatteryStateChanged
+	{
+		add { }
+		remove { }
+	}
+
 	IDeviceFeatureSet<IGenericDeviceFeature> IDeviceDriver<IGenericDeviceFeature>.Features => _genericFeatures;
+	IDeviceFeatureSet<IPowerManagementDeviceFeature> IDeviceDriver<IPowerManagementDeviceFeature>.Features => _powerManagementFeatures;
 	IDeviceFeatureSet<ISensorDeviceFeature> IDeviceDriver<ISensorDeviceFeature>.Features => _sensorFeatures;
 
-	public SurfaceSerialHubDriver(ILogger<SurfaceSerialHubDriver> logger, SurfaceSerialHubTransport transport, int fanCount, string deviceName, string acpiDeviceName, string productName, string serialNumber)
+	public SurfaceSerialHubDriver
+	(
+		ILogger<SurfaceSerialHubDriver> logger,
+		SurfaceSerialHubTransport transport,
+		bool hasBattery,
+		BatteryInformationExtendedRevision1 initialBatteryInformation,
+		DeviceTools.Acpi.BatteryStatus initialBatteryState,
+		bool isPsuConnected,
+		int fanCount,
+		string deviceName,
+		string acpiDeviceName,
+		string productName,
+		string serialNumber
+	)
 		: base(productName, new("SurfaceSerialHub", deviceName, acpiDeviceName, serialNumber))
 	{
 		_logger = logger;
 		_transport = transport;
+		_batteryInformation = initialBatteryInformation;
+		_batteryState = initialBatteryState;
+		_isPsuConnected = isPsuConnected;
 		_requestResponseBuffer = AllocateAndPrepareBuffers(fanCount);
 		var sensors = new ISensor[fanCount];
 		for (int i = 0; i < fanCount; i++)
@@ -92,6 +157,7 @@ public partial class SurfaceSerialHubDriver : Driver, IDeviceDriver<IGenericDevi
 		}
 		_sensors = ImmutableCollectionsMarshal.AsImmutableArray(sensors);
 		_genericFeatures = FeatureSet.Create<IGenericDeviceFeature, IDeviceSerialNumberFeature>(this);
+		_powerManagementFeatures = hasBattery ? FeatureSet.Create<IPowerManagementDeviceFeature, IBatteryStateDeviceFeature>(this) : FeatureSet.Empty<IPowerManagementDeviceFeature>();
 		_sensorFeatures = FeatureSet.Create<ISensorDeviceFeature, ISensorsFeature>(this);
 	}
 

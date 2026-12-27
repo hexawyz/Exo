@@ -6,6 +6,7 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/DeviceTools/">
+    <Project Path="src/DeviceTools/DeviceTools.Acpi/DeviceTools.Acpi.csproj" Id="eb002bdc-b653-4b04-a0ee-0f10b0bef6f8" />
     <Project Path="src/DeviceTools/DeviceTools.Bluetooth/DeviceTools.Bluetooth.csproj" />
     <Project Path="src/DeviceTools/DeviceTools.Cli/DeviceTools.Cli.csproj" />
     <Project Path="src/DeviceTools/DeviceTools.Core.SourceGenerators/DeviceTools.Core.SourceGenerators.csproj" />
