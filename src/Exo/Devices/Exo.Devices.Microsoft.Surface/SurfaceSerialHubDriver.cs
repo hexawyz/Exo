@@ -46,7 +46,9 @@ public partial class SurfaceSerialHubDriver : Driver, IDeviceDriver<IGenericDevi
 		{
 			var version = await transport.GetVersionAsync(cancellationToken);
 			logger.SurfaceSerialHubFoundVersion(version);
-			return new(keys, new SurfaceSerialHubDriver(logger, transport, samDevice.Id, acpiDeviceName, product, serialNumber));
+			int fanCount = await transport.GetFanCount(cancellationToken);
+			if (fanCount > FanSpeedSensorIds.Count) throw new InvalidOperationException($"Configurations with {fanCount} are not supported yet.");
+			return new(keys, new SurfaceSerialHubDriver(logger, transport, fanCount, samDevice.Id, acpiDeviceName, product, serialNumber));
 		}
 		catch
 		{
@@ -77,13 +79,18 @@ public partial class SurfaceSerialHubDriver : Driver, IDeviceDriver<IGenericDevi
 	IDeviceFeatureSet<IGenericDeviceFeature> IDeviceDriver<IGenericDeviceFeature>.Features => _genericFeatures;
 	IDeviceFeatureSet<ISensorDeviceFeature> IDeviceDriver<ISensorDeviceFeature>.Features => _sensorFeatures;
 
-	public SurfaceSerialHubDriver(ILogger<SurfaceSerialHubDriver> logger, SurfaceSerialHubTransport transport, string deviceName, string acpiDeviceName, string productName, string serialNumber)
+	public SurfaceSerialHubDriver(ILogger<SurfaceSerialHubDriver> logger, SurfaceSerialHubTransport transport, int fanCount, string deviceName, string acpiDeviceName, string productName, string serialNumber)
 		: base(productName, new("SurfaceSerialHub", deviceName, acpiDeviceName, serialNumber))
 	{
 		_logger = logger;
 		_transport = transport;
-		_requestResponseBuffer = AllocateAndPrepareBuffers(2);
-		_sensors = [new FanSensor(this, 0), new FanSensor(this, 1)];
+		_requestResponseBuffer = AllocateAndPrepareBuffers(fanCount);
+		var sensors = new ISensor[fanCount];
+		for (int i = 0; i < fanCount; i++)
+		{
+			sensors[i] = new FanSensor(this, (byte)i);
+		}
+		_sensors = ImmutableCollectionsMarshal.AsImmutableArray(sensors);
 		_genericFeatures = FeatureSet.Create<IGenericDeviceFeature, IDeviceSerialNumberFeature>(this);
 		_sensorFeatures = FeatureSet.Create<ISensorDeviceFeature, ISensorsFeature>(this);
 	}

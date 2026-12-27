@@ -157,6 +157,16 @@
 		"fr": "Ventilateur 2",
 		"ja": "ファン２"
 	},
+	"4aa1d015-fe34-43bd-8584-f268d8ef129c": {
+		"en": "Fan Y",
+		"fr": "Ventilateur 3",
+		"ja": "ファン3"
+	},
+	"be650e9e-db05-4932-bc93-b8d88feda40e": {
+		"en": "Fan 4",
+		"fr": "Ventilateur 4",
+		"ja": "ファン4"
+	},
 	"78986262-eeb6-4d90-88b2-cc2ce44f1874": {
 		"en": "Pump",
 		"fr": "Pompe",

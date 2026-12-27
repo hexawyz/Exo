@@ -12,5 +12,19 @@
 		"category": "fan",
 		"minimumValue": 0,
 		"maximumValue": 5500
+	},
+	// Fan 3
+	"8cb4e80c-2924-4c2d-b6f3-6f1abd7b96ad": {
+		"nameStringId": "4aa1d015-fe34-43bd-8584-f268d8ef129c",
+		"category": "fan",
+		"minimumValue": 0,
+		"maximumValue": 5500
+	},
+	// Fan 4
+	"72008cc1-ea0e-4fa3-9a33-55e527f37317": {
+		"nameStringId": "be650e9e-db05-4932-bc93-b8d88feda40e",
+		"category": "fan",
+		"minimumValue": 0,
+		"maximumValue": 5500
 	}
 }

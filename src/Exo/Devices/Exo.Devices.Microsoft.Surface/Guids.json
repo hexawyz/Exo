@@ -1,7 +1,12 @@
 {
 	"Exo.Devices.Microsoft.Surface": {
 		"SurfaceSerialHubDriver": {
-			"FanSpeedSensorIds": [ "18951a24-00e5-489e-b400-dbaf5f55a8b0", "2d8e983e-f2c8-4ede-a138-145eccab1171" ]
+			"FanSpeedSensorIds": [
+				"18951a24-00e5-489e-b400-dbaf5f55a8b0",
+				"2d8e983e-f2c8-4ede-a138-145eccab1171",
+				"8cb4e80c-2924-4c2d-b6f3-6f1abd7b96ad",
+				"72008cc1-ea0e-4fa3-9a33-55e527f37317"
+			]
 		}
 	}
 }

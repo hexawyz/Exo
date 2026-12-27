@@ -48,12 +48,15 @@ public sealed class SurfaceSerialHubTransport : IDisposable
 		return SendRequestAsync(request, responseBuffer, cancellationToken);
 	}
 
+	[Obsolete("Use the versions with typed payloads instead.")]
 	public ValueTask<byte[]> SendRequestAsync(SurfaceSerialHubCategory categoryId, byte commandId, CancellationToken cancellationToken)
 		=> SendRequestAsync(categoryId, 1, 0, true, commandId, default, cancellationToken);
 
+	[Obsolete("Use the versions with typed payloads instead.")]
 	public ValueTask<byte[]> SendRequestAsync(SurfaceSerialHubCategory categoryId, byte commandId, ReadOnlySpan<byte> payload, CancellationToken cancellationToken)
 		=> SendRequestAsync(categoryId, 1, 0, true, commandId, payload, cancellationToken);
 
+	[Obsolete("Use the versions with typed payloads instead.")]
 	public ValueTask<byte[]> SendRequestAsync(SurfaceSerialHubCategory categoryId, byte deviceId, byte instanceId, bool isSynchronous, byte commandId, ReadOnlySpan<byte> payload, CancellationToken cancellationToken)
 	{
 		// TODO: Optimize the allocations. (ArrayPool, etc) This code is hastily written for tests.
@@ -61,11 +64,61 @@ public sealed class SurfaceSerialHubTransport : IDisposable
 		var request = new byte[Unsafe.SizeOf<SurfaceSerialHubRequestHeader>() + payload.Length];
 		Unsafe.As<byte, SurfaceSerialHubRequestHeader>(ref request[0]) = new(categoryId, deviceId, instanceId, isSynchronous, commandId, (ushort)payload.Length);
 		payload.CopyTo(request.AsSpan(Unsafe.SizeOf<SurfaceSerialHubRequestHeader>()));
-		return X(request, new byte[655355], cancellationToken);
-		async ValueTask<byte[]> X(ReadOnlyMemory<byte> request, byte[] response, CancellationToken cancellationToken)
+		return SendFormattedRequestAsync(request, new byte[655355], cancellationToken);
+		async ValueTask<byte[]> SendFormattedRequestAsync(ReadOnlyMemory<byte> request, byte[] response, CancellationToken cancellationToken)
 		{
 			int count = await SendRequestAsync(request, response, cancellationToken).ConfigureAwait(false);
 			return response[..count];
+		}
+	}
+
+	public ValueTask<TResponse> SendRequestAsync<TResponse>(SurfaceSerialHubCategory category, byte commandId, CancellationToken cancellationToken)
+		where TResponse : unmanaged
+		=> SendRequestAsync<TResponse>(category, 1, 0, true, commandId, cancellationToken);
+
+	public ValueTask<TResponse> SendRequestAsync<TResponse>(SurfaceSerialHubCategory category, byte deviceId, byte instanceId, bool isSynchronous, byte commandId, CancellationToken cancellationToken)
+		where TResponse : unmanaged
+	{
+		int responseLength = Unsafe.SizeOf<TResponse>();
+		if ((uint)responseLength >= 65535) throw new ArgumentException("The size of TResponse exceeds the maximum.");
+		int requestLength = Unsafe.SizeOf<SurfaceSerialHubRequestHeader>();
+		var buffer = ArrayPool<byte>.Shared.Rent(requestLength + responseLength);
+		MemoryMarshal.Write(buffer, new SurfaceSerialHubRequestHeader(category, deviceId, instanceId, isSynchronous, commandId, 0));
+		return SendFormattedRequestAsync<TResponse>(buffer, requestLength, cancellationToken);
+	}
+
+	public ValueTask<TResponse> SendRequestAsync<TRequest, TResponse>(SurfaceSerialHubCategory category, byte commandId, TRequest payload, CancellationToken cancellationToken)
+		where TRequest : unmanaged
+		where TResponse : unmanaged
+		=> SendRequestAsync<TRequest, TResponse>(category, 1, 0, true, commandId, payload, cancellationToken);
+
+	public ValueTask<TResponse> SendRequestAsync<TRequest, TResponse>(SurfaceSerialHubCategory category, byte deviceId, byte instanceId, bool isSynchronous, byte commandId, TRequest payload, CancellationToken cancellationToken)
+		where TRequest : unmanaged
+		where TResponse : unmanaged
+	{
+		int payloadLength = Unsafe.SizeOf<TRequest>();
+		if ((uint)payloadLength >= MaximumPayloadSize) throw new ArgumentException("The size of TRequest exceeds the maximum.");
+		int responseLength = Unsafe.SizeOf<TResponse>();
+		if ((uint)responseLength >= 65535) throw new ArgumentException("The size of TResponse exceeds the maximum.");
+		int requestLength = Unsafe.SizeOf<SurfaceSerialHubRequestHeader>() + payloadLength;
+		var buffer = ArrayPool<byte>.Shared.Rent(requestLength + responseLength);
+		MemoryMarshal.Write(buffer, new SurfaceSerialHubRequestHeader(category, deviceId, instanceId, isSynchronous, commandId, (ushort)payloadLength));
+		MemoryMarshal.Write(buffer.AsSpan(Unsafe.SizeOf<SurfaceSerialHubRequestHeader>()), payload);
+		return SendFormattedRequestAsync<TResponse>(buffer, requestLength, cancellationToken);
+	}
+
+	private async ValueTask<TResponse> SendFormattedRequestAsync<TResponse>(byte[] buffer, int requestLength, CancellationToken cancellationToken)
+		where TResponse : unmanaged
+	{
+		try
+		{
+			int count = await SendRequestAsync(buffer.AsMemory(0, requestLength), buffer.AsMemory(requestLength), cancellationToken).ConfigureAwait(false);
+			if (count != Unsafe.SizeOf<TResponse>()) throw new InvalidDataException("The response does not have the expected size.");
+			return MemoryMarshal.Read<TResponse>(buffer.AsSpan(requestLength));
+		}
+		finally
+		{
+			ArrayPool<byte>.Shared.Return(buffer);
 		}
 	}
 
@@ -73,21 +126,20 @@ public sealed class SurfaceSerialHubTransport : IDisposable
 	{
 		return await _device.IoControlAsync(SshSendCommandToTargetIoControlCode, request, responseBuffer, cancellationToken).ConfigureAwait(false);
 	}
+}
 
-	public async ValueTask<SurfaceSerialHubVersion> GetVersionAsync(CancellationToken cancellationToken)
+public static class SurfaceSerialHubExtensions
+{
+	extension(SurfaceSerialHubTransport transport)
 	{
-		var buffer = ArrayPool<byte>.Shared.Rent(11);
-		try
-		{
-			Unsafe.As<byte, SurfaceSerialHubRequestHeader>(ref buffer[0]) = new(SurfaceSerialHubCategory.SAM, 1, 0, true, 19, 0);
-			int count = await SendRequestAsync(buffer.AsMemory(0, 7), buffer.AsMemory(7), cancellationToken);
-			if (count < 4) throw new InvalidOperationException("The received response is too small.");
-			return Unsafe.As<byte, SurfaceSerialHubVersion>(ref buffer[7]);
-		}
-		finally
-		{
-			ArrayPool<byte>.Shared.Return(buffer);
-		}
+		public ValueTask<SurfaceSerialHubVersion> GetVersionAsync(CancellationToken cancellationToken)
+			=> transport.SendRequestAsync<SurfaceSerialHubVersion>(SurfaceSerialHubCategory.SAM, 1, 0, true, 19, cancellationToken);
+
+		public ValueTask<byte> GetFanCount(CancellationToken cancellationToken)
+			=> transport.SendRequestAsync<byte>(SurfaceSerialHubCategory.FAN, 1, 0, true, 3, cancellationToken);
+
+		public ValueTask<ushort> GetFanSpeed(byte fanId, CancellationToken cancellationToken)
+			=> transport.SendRequestAsync<ushort>(SurfaceSerialHubCategory.FAN, 1, fanId, true, 1, cancellationToken);
 	}
 }
 
