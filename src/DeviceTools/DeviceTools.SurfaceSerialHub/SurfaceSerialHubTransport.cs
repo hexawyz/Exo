@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -11,7 +12,12 @@ public sealed class SurfaceSerialHubTransport : IDisposable
 {
 	public static readonly Guid DeviceInterfaceClassGuid = new Guid(0x99BBC337, 0x05D6, 0x4819, 0xB6, 0x48, 0x39, 0x58, 0x9F, 0xEB, 0xB9, 0x3E);
 
+	private const int SshPendingReadRequestIoControlCode = 0x04001C44;
 	private const int SshSendCommandToTargetIoControlCode = 0x04001C48;
+	private const int SshRegisterEventIoControlCode = 0x04001C4C;
+	private const int SshUnregisterEventIoControlCode = 0x04001C50;
+	private const int SshRegisterEventExIoControlCode = 0x04001C54;
+	private const int SshUnregisterEventExIoControlCode = 0x04001C58;
 
 	private const int MaximumPayloadSize = 518;
 
@@ -51,20 +57,20 @@ public sealed class SurfaceSerialHubTransport : IDisposable
 	}
 
 	[Obsolete("Use the versions with typed payloads instead.")]
-	public ValueTask<byte[]> SendRequestAsync(SurfaceSerialHubCategory categoryId, byte commandId, CancellationToken cancellationToken)
-		=> SendRequestAsync(categoryId, 1, 0, true, commandId, default, cancellationToken);
+	public ValueTask<byte[]> SendRequestAsync(SurfaceSerialHubCategory category, byte commandId, CancellationToken cancellationToken)
+		=> SendRequestAsync(category, 1, 0, true, commandId, default, cancellationToken);
 
 	[Obsolete("Use the versions with typed payloads instead.")]
-	public ValueTask<byte[]> SendRequestAsync(SurfaceSerialHubCategory categoryId, byte commandId, ReadOnlySpan<byte> payload, CancellationToken cancellationToken)
-		=> SendRequestAsync(categoryId, 1, 0, true, commandId, payload, cancellationToken);
+	public ValueTask<byte[]> SendRequestAsync(SurfaceSerialHubCategory category, byte commandId, ReadOnlySpan<byte> payload, CancellationToken cancellationToken)
+		=> SendRequestAsync(category, 1, 0, true, commandId, payload, cancellationToken);
 
 	[Obsolete("Use the versions with typed payloads instead.")]
-	public ValueTask<byte[]> SendRequestAsync(SurfaceSerialHubCategory categoryId, byte deviceId, byte instanceId, bool isSynchronous, byte commandId, ReadOnlySpan<byte> payload, CancellationToken cancellationToken)
+	public ValueTask<byte[]> SendRequestAsync(SurfaceSerialHubCategory category, byte deviceId, byte instanceId, bool isSynchronous, byte commandId, ReadOnlySpan<byte> payload, CancellationToken cancellationToken)
 	{
 		// TODO: Optimize the allocations. (ArrayPool, etc) This code is hastily written for tests.
 		if (payload.Length >= MaximumPayloadSize) throw new ArgumentException("The request payload exceeds the maximum size.");
 		var request = new byte[Unsafe.SizeOf<SurfaceSerialHubRequestHeader>() + payload.Length];
-		Unsafe.As<byte, SurfaceSerialHubRequestHeader>(ref request[0]) = new(categoryId, deviceId, instanceId, isSynchronous, commandId, (ushort)payload.Length);
+		Unsafe.As<byte, SurfaceSerialHubRequestHeader>(ref request[0]) = new(category, deviceId, instanceId, isSynchronous, commandId, (ushort)payload.Length);
 		payload.CopyTo(request.AsSpan(Unsafe.SizeOf<SurfaceSerialHubRequestHeader>()));
 		return SendFormattedRequestAsync(request, new byte[655355], cancellationToken);
 		async ValueTask<byte[]> SendFormattedRequestAsync(ReadOnlyMemory<byte> request, byte[] response, CancellationToken cancellationToken)
@@ -127,6 +133,105 @@ public sealed class SurfaceSerialHubTransport : IDisposable
 	private async ValueTask<int> SendRequestAsync(ReadOnlyMemory<byte> request, Memory<byte> responseBuffer, CancellationToken cancellationToken)
 	{
 		return await _device.IoControlAsync(SshSendCommandToTargetIoControlCode, request, responseBuffer, cancellationToken).ConfigureAwait(false);
+	}
+
+	public async ValueTask<byte> RegisterEvent(SurfaceSerialHubCategory category, byte slotId, CancellationToken cancellationToken)
+	{
+		var buffer = ArrayPool<byte>.Shared.Rent(10);
+		try
+		{
+			MemoryMarshal.Write(buffer, new SurfaceSerialHubEventRegistrationRequest(category, false, slotId));
+			int requestLength = Unsafe.SizeOf<SurfaceSerialHubEventRegistrationRequest>();
+			int length = await _device.IoControlAsync(SshRegisterEventIoControlCode, buffer.AsMemory(0, requestLength), buffer.AsMemory(requestLength, 2), cancellationToken).ConfigureAwait(false);
+			var response = buffer.AsSpan(requestLength, length);
+			// The handler will return one byte if the input is composed of 2 bytes only. I am assuming this is some kind of legacy compatibility mode?
+			if (response.Length != 2) throw new InvalidDataException();
+			return response[1];
+		}
+		finally
+		{
+			ArrayPool<byte>.Shared.Return(buffer);
+		}
+	}
+
+	public async ValueTask UnregisterEvent(SurfaceSerialHubCategory category, byte slotId, byte queueId, CancellationToken cancellationToken)
+	{
+		var buffer = ArrayPool<byte>.Shared.Rent(10);
+		try
+		{
+			MemoryMarshal.Write(buffer, new SurfaceSerialHubEventRegistrationRequest(category, false, slotId, queueId));
+			int requestLength = Unsafe.SizeOf<SurfaceSerialHubEventRegistrationRequest>();
+			int length = await _device.IoControlAsync(SshUnregisterEventIoControlCode, buffer.AsMemory(0, requestLength), buffer.AsMemory(requestLength, 2), cancellationToken).ConfigureAwait(false);
+			var response = buffer.AsSpan(requestLength, length);
+			if (response.Length != 2) throw new InvalidDataException();
+		}
+		finally
+		{
+			ArrayPool<byte>.Shared.Return(buffer);
+		}
+	}
+
+	/// <summary>Reads a pening event.</summary>
+	/// <remarks>In order to avoid allocations, prefer the non-allocating <see cref="ReadPendingEvent(SurfaceSerialHubCategory, byte, byte, Memory{byte}, CancellationToken)"/> method.</remarks>
+	/// <param name="category"></param>
+	/// <param name="slotId"></param>
+	/// <param name="queueId"></param>
+	/// <param name="cancellationToken"></param>
+	/// <returns></returns>
+	public async ValueTask<SurfaceSerialHubNotificationResult> ReadPendingEvent(SurfaceSerialHubCategory category, byte slotId, byte queueId, CancellationToken cancellationToken)
+	{
+		const int RequestLength = 8;
+		const int ResponseHeaderLength = 3;
+		const int MinimumBufferLength = 256;
+		Debug.Assert(Unsafe.SizeOf<SurfaceSerialHubEventRegistrationRequest>() == RequestLength);
+		Debug.Assert(Unsafe.SizeOf<SurfaceSerialHubEventNotificationHeader>() == ResponseHeaderLength);
+		var buffer = ArrayPool<byte>.Shared.Rent(MinimumBufferLength);
+		try
+		{
+			MemoryMarshal.Write(buffer, new SurfaceSerialHubEventRegistrationRequest(category, false, slotId, queueId));
+			int length = await _device.IoControlAsync(SshPendingReadRequestIoControlCode, buffer.AsMemory(0, RequestLength), buffer, cancellationToken).ConfigureAwait(false);
+			var response = buffer.AsSpan(0, length);
+			return new SurfaceSerialHubNotificationResult
+			{
+				Header = MemoryMarshal.Read<SurfaceSerialHubEventNotificationHeader>(response),
+				Payload = response[ResponseHeaderLength..].ToArray()
+			};
+		}
+		finally
+		{
+			ArrayPool<byte>.Shared.Return(buffer);
+		}
+	}
+
+	/// <summary>Reads a pening event.</summary>
+	/// <remarks>
+	/// This methods delegates buffer allocation to the caller, but the <paramref name="buffer"/> will be used for both input and output purposes.
+	/// Even if the operation fails, one should not assume the contents of the buffer to be unchanged.
+	/// The returned <see cref="SurfaceSerialHubNotificationResult"/>'s <see cref="SurfaceSerialHubNotificationResult.Payload"/> will be a slice of
+	/// the provided <paramref name="buffer"/>, therefore it must not been reused until the result has been read.
+	/// </remarks>
+	/// <param name="category"></param>
+	/// <param name="slotId"></param>
+	/// <param name="queueId"></param>
+	/// <param name="buffer">A buffer provided for executing the operation. It will be used to hold the final results.</param>
+	/// <param name="cancellationToken"></param>
+	/// <returns></returns>
+	/// <exception cref="ArgumentException"></exception>
+	public async ValueTask<SurfaceSerialHubNotificationResult> ReadPendingEvent(SurfaceSerialHubCategory category, byte slotId, byte queueId, Memory<byte> buffer, CancellationToken cancellationToken)
+	{
+		if ((uint)buffer.Length < 8u) throw new ArgumentException("The buffer must be at least 8 bytes.");
+		const int RequestLength = 8;
+		const int ResponseHeaderLength = 3;
+		Debug.Assert(Unsafe.SizeOf<SurfaceSerialHubEventRegistrationRequest>() == RequestLength);
+		Debug.Assert(Unsafe.SizeOf<SurfaceSerialHubEventNotificationHeader>() == ResponseHeaderLength);
+		MemoryMarshal.Write(buffer.Span, new SurfaceSerialHubEventRegistrationRequest(category, false, slotId, queueId));
+		int length = await _device.IoControlAsync(SshPendingReadRequestIoControlCode, buffer[..RequestLength], buffer, cancellationToken).ConfigureAwait(false);
+		var response = buffer[length..];
+		return new SurfaceSerialHubNotificationResult
+		{
+			Header = MemoryMarshal.Read<SurfaceSerialHubEventNotificationHeader>(response.Span),
+			Payload = response[ResponseHeaderLength..]
+		};
 	}
 }
 
@@ -270,10 +375,11 @@ public static class SurfaceSerialHubExtensions
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 public struct SurfaceSerialHubRequestHeader
 {
-	public SurfaceSerialHubCategory CategoryId;
+	public SurfaceSerialHubCategory Category;
 	public byte DeviceId;
 	public byte InstanceId;
-	public byte Synchronous;
+	private byte _isSynchronous;
+	public bool IsSynchronous { readonly get => _isSynchronous != 0; set => _isSynchronous = value ? (byte)1 : (byte)0; }
 	public byte CommandId;
 	private byte _payloadSize0;
 #pragma warning disable IDE0044 // Add readonly modifier
@@ -285,15 +391,69 @@ public struct SurfaceSerialHubRequestHeader
 		set => Unsafe.WriteUnaligned(ref _payloadSize0, value);
 	}
 
-	public SurfaceSerialHubRequestHeader(SurfaceSerialHubCategory categoryId, byte deviceId, byte instanceId, bool isSynchronous, byte commandId, ushort payloadSize)
+	public SurfaceSerialHubRequestHeader(SurfaceSerialHubCategory category, byte deviceId, byte instanceId, bool isSynchronous, byte commandId, ushort payloadSize)
 	{
-		CategoryId = categoryId;
+		Category = category;
 		DeviceId = deviceId;
 		InstanceId = instanceId;
-		Synchronous = isSynchronous ? (byte)1 : (byte)0;
+		_isSynchronous = isSynchronous ? (byte)1 : (byte)0;
 		CommandId = commandId;
 		Unsafe.WriteUnaligned(ref _payloadSize0, payloadSize);
 	}
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+internal struct SurfaceSerialHubEventRegistrationRequest
+{
+	public SurfaceSerialHubCategory Category;
+	private byte _isSequenced;
+	public bool IsSequenced { readonly get => _isSequenced != 0; set => _isSequenced = value ? (byte)1 : (byte)0; }
+	public byte InstanceId;
+	public byte QueueId;
+	public SurfaceSerialHubCategory EventCategory;
+	public byte EventDeviceId;
+	public byte EventRegisterCommandId;
+	public byte EventUnregisterCommandId;
+
+	public SurfaceSerialHubEventRegistrationRequest(SurfaceSerialHubCategory category, bool isSequenced, byte instanceId)
+	{
+		Category = category;
+		_isSequenced = isSequenced ? (byte)1 : (byte)0;
+		InstanceId = instanceId;
+	}
+
+	public SurfaceSerialHubEventRegistrationRequest(SurfaceSerialHubCategory category, bool isSequenced, byte instanceId, byte queueId)
+	{
+		Category = category;
+		_isSequenced = isSequenced ? (byte)1 : (byte)0;
+		InstanceId = instanceId;
+		QueueId = queueId;
+	}
+
+	public SurfaceSerialHubEventRegistrationRequest(SurfaceSerialHubCategory category, bool isSequenced, byte instanceId, byte queueId, SurfaceSerialHubCategory eventCategory, byte eventDeviceId, byte eventRegisterCommandId, byte eventUnregisterCommandId)
+	{
+		Category = category;
+		_isSequenced = isSequenced ? (byte)1 : (byte)0;
+		InstanceId = instanceId;
+		QueueId = queueId;
+		EventCategory = eventCategory;
+		EventDeviceId = eventDeviceId;
+		EventRegisterCommandId = eventRegisterCommandId;
+		EventUnregisterCommandId = eventUnregisterCommandId;
+	}
+}
+
+public struct SurfaceSerialHubEventNotificationHeader
+{
+	public SurfaceSerialHubCategory Category;
+	public byte DeviceId;
+	public byte CommandId;
+}
+
+public struct SurfaceSerialHubNotificationResult
+{
+	public SurfaceSerialHubEventNotificationHeader Header;
+	public ReadOnlyMemory<byte> Payload;
 }
 
 public struct SurfaceSerialHubVersion
