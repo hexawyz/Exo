@@ -130,3 +130,11 @@ public interface ISurfaceSerialHubRequestResponseCommand<TCategory, TSelf, TRequ
 	where TResponse : unmanaged, ISurfaceSerialHubRequestResponseMessage<TCategory, TSelf, TRequest, TResponse>
 {
 }
+
+public interface ISurfaceSerialHubCommandWithInstanceId : ISurfaceSerialHubCommand
+{
+}
+
+public interface ISurfaceSerialHubCommandWithoutInstanceId : ISurfaceSerialHubCommand
+{
+}

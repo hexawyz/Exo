@@ -14,6 +14,11 @@ public static partial class TargetCategories
 		static SurfaceSerialHubTargetCategory ISurfaceSerialHubTargetCategory.TargetCategory => SurfaceSerialHubTargetCategory.Battery;
 	}
 
+	public partial interface Thermal : ISurfaceSerialHubTargetCategory
+	{
+		static SurfaceSerialHubTargetCategory ISurfaceSerialHubTargetCategory.TargetCategory => SurfaceSerialHubTargetCategory.Thermal;
+	}
+
 	public partial interface Fan : ISurfaceSerialHubTargetCategory
 	{
 		static SurfaceSerialHubTargetCategory ISurfaceSerialHubTargetCategory.TargetCategory => SurfaceSerialHubTargetCategory.Fan;

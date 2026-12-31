@@ -2,8 +2,6 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
-using DeviceTools.Acpi;
 using DeviceTools.SurfaceSerialHub.CommandModel;
 
 namespace DeviceTools.SurfaceSerialHub;
@@ -241,26 +239,39 @@ public static class SurfaceSerialHubExtensions
 	{
 		public ValueTask<TResponse> SendRequestAsync<TCategory, TCommand, TResponse>(CancellationToken cancellationToken)
 			where TCategory : ISurfaceSerialHubTargetCategory
-			where TCommand : ISurfaceSerialHubResponseCommand<TCategory, TCommand, TResponse>
+			where TCommand : ISurfaceSerialHubResponseCommand<TCategory, TCommand, TResponse>, ISurfaceSerialHubCommandWithoutInstanceId
 			where TResponse : unmanaged, ISurfaceSerialHubResponseMessage<TCategory, TCommand, TResponse>
 			=> transport.SendRequestAsync<TResponse>(TCommand.TargetCategory, 1, 0, TCommand.IsSynchronous, TCommand.CommandId, cancellationToken);
 
+		public ValueTask<TResponse> SendRequestAsync<TCategory, TCommand, TResponse>(byte deviceId, CancellationToken cancellationToken)
+			where TCategory : ISurfaceSerialHubTargetCategory
+			where TCommand : ISurfaceSerialHubResponseCommand<TCategory, TCommand, TResponse>, ISurfaceSerialHubCommandWithoutInstanceId
+			where TResponse : unmanaged, ISurfaceSerialHubResponseMessage<TCategory, TCommand, TResponse>
+			=> transport.SendRequestAsync<TResponse>(TCommand.TargetCategory, deviceId, 0, TCommand.IsSynchronous, TCommand.CommandId, cancellationToken);
+
 		public ValueTask<TResponse> SendRequestAsync<TCategory, TCommand, TResponse>(byte deviceId, byte instanceId, CancellationToken cancellationToken)
 			where TCategory : ISurfaceSerialHubTargetCategory
-			where TCommand : ISurfaceSerialHubResponseCommand<TCategory, TCommand, TResponse>
+			where TCommand : ISurfaceSerialHubResponseCommand<TCategory, TCommand, TResponse>, ISurfaceSerialHubCommandWithInstanceId
 			where TResponse : unmanaged, ISurfaceSerialHubResponseMessage<TCategory, TCommand, TResponse>
 			=> transport.SendRequestAsync<TResponse>(TCommand.TargetCategory, deviceId, instanceId, TCommand.IsSynchronous, TCommand.CommandId, cancellationToken);
 
 		public ValueTask<TResponse> SendRequestAsync<TCategory, TCommand, TRequest, TResponse>(TRequest request, CancellationToken cancellationToken)
 			where TCategory : ISurfaceSerialHubTargetCategory
-			where TCommand : ISurfaceSerialHubRequestResponseCommand<TCategory, TCommand, TRequest, TResponse>
+			where TCommand : ISurfaceSerialHubRequestResponseCommand<TCategory, TCommand, TRequest, TResponse>, ISurfaceSerialHubCommandWithoutInstanceId
 			where TRequest : unmanaged, ISurfaceSerialHubResponseRequestMessage<TCategory, TCommand, TRequest, TResponse>
 			where TResponse : unmanaged, ISurfaceSerialHubRequestResponseMessage<TCategory, TCommand, TRequest, TResponse>
 			=> transport.SendRequestAsync<TRequest, TResponse>(TCommand.TargetCategory, 1, 0, TCommand.IsSynchronous, TCommand.CommandId, request, cancellationToken);
 
+		public ValueTask<TResponse> SendRequestAsync<TCategory, TCommand, TRequest, TResponse>(byte deviceId, TRequest request, CancellationToken cancellationToken)
+			where TCategory : ISurfaceSerialHubTargetCategory
+			where TCommand : ISurfaceSerialHubRequestResponseCommand<TCategory, TCommand, TRequest, TResponse>, ISurfaceSerialHubCommandWithoutInstanceId
+			where TRequest : unmanaged, ISurfaceSerialHubResponseRequestMessage<TCategory, TCommand, TRequest, TResponse>
+			where TResponse : unmanaged, ISurfaceSerialHubRequestResponseMessage<TCategory, TCommand, TRequest, TResponse>
+			=> transport.SendRequestAsync<TRequest, TResponse>(TCommand.TargetCategory, deviceId, 0, TCommand.IsSynchronous, TCommand.CommandId, request, cancellationToken);
+
 		public ValueTask<TResponse> SendRequestAsync<TCategory, TCommand, TRequest, TResponse>(byte deviceId, byte instanceId, TRequest request, CancellationToken cancellationToken)
 			where TCategory : ISurfaceSerialHubTargetCategory
-			where TCommand : ISurfaceSerialHubRequestResponseCommand<TCategory, TCommand, TRequest, TResponse>
+			where TCommand : ISurfaceSerialHubRequestResponseCommand<TCategory, TCommand, TRequest, TResponse>, ISurfaceSerialHubCommandWithInstanceId
 			where TRequest : unmanaged, ISurfaceSerialHubResponseRequestMessage<TCategory, TCommand, TRequest, TResponse>
 			where TResponse : unmanaged, ISurfaceSerialHubRequestResponseMessage<TCategory, TCommand, TRequest, TResponse>
 			=> transport.SendRequestAsync<TRequest, TResponse>(TCommand.TargetCategory, deviceId, instanceId, TCommand.IsSynchronous, TCommand.CommandId, request, cancellationToken);
