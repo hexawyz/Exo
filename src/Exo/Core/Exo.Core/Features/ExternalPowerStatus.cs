@@ -1,5 +1,3 @@
-using System.Runtime.Serialization;
-
 namespace Exo.Features;
 
 public enum ExternalPowerStatus : byte

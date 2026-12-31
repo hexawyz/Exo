@@ -354,7 +354,9 @@ public partial class SurfaceSerialHubDriver :
 				Features.BatteryStatus.Discharging :
 				batteryState.PresentRate > 0 ?
 					Features.BatteryStatus.Charging :
-					Features.BatteryStatus.Idle,
+				(batteryState.State & DeviceTools.Acpi.BatteryState.ChargeLimiting) == 0 ?
+					Features.BatteryStatus.Idle :
+					Features.BatteryStatus.ChargeLimiting,
 		ExternalPowerStatus = isPsuConnected ? ExternalPowerStatus.IsConnected : ExternalPowerStatus.IsDisconnected,
 	};
 

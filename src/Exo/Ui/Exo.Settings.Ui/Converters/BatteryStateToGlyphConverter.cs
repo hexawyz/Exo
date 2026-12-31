@@ -44,7 +44,10 @@ internal sealed partial class BatteryStateToGlyphConverter : IValueConverter
 		int batteryLevel = 0;
 
 		bool isPowered = (state.ExternalPowerStatus & ExternalPowerStatus.IsConnected) != 0;
-		bool isChargingOrComplete = state.BatteryStatus is BatteryStatus.Charging or BatteryStatus.ChargingNearlyComplete or BatteryStatus.ChargingComplete;
+		bool isChargingOrComplete = state.BatteryStatus is BatteryStatus.Charging or
+			BatteryStatus.ChargingNearlyComplete or
+			BatteryStatus.ChargingComplete or
+			BatteryStatus.ChargeLimiting;
 
 		if (state.BatteryStatus == BatteryStatus.ChargingComplete)
 			batteryLevel = 10;

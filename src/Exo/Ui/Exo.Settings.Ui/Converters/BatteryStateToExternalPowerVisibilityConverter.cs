@@ -14,7 +14,10 @@ internal sealed partial class BatteryStateToExternalPowerVisibilityConverter : I
 		if (value is not ViewModels.BatteryStateViewModel state) return Collapsed;
 
 		bool isPowered = (state.ExternalPowerStatus & ExternalPowerStatus.IsConnected) != 0;
-		bool isChargingOrComplete = state.BatteryStatus is BatteryStatus.Charging or BatteryStatus.ChargingNearlyComplete or BatteryStatus.ChargingComplete;
+		bool isChargingOrComplete = state.BatteryStatus is BatteryStatus.Charging or
+			BatteryStatus.ChargingNearlyComplete or
+			BatteryStatus.ChargingComplete or
+			BatteryStatus.ChargeLimiting;
 
 		return isPowered || isChargingOrComplete ? Visible : Collapsed;
 	}

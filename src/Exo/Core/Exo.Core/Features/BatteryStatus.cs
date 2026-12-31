@@ -1,5 +1,3 @@
-using System.Runtime.Serialization;
-
 namespace Exo.Features;
 
 public enum BatteryStatus : byte
@@ -22,6 +20,9 @@ public enum BatteryStatus : byte
 	/// <summary>Indicates a battery that is completely charged.</summary>
 	/// <remarks>Charge level of such a battery shall always be 100%, and it can be assumed as such in the code.</remarks>
 	ChargingComplete = 5,
+
+	/// <summary>Indicates that the battery is charge-limited.</summary>
+	ChargeLimiting = 6,
 
 	/// <summary>Indicates a non-specific battery-related error.</summary>
 	Error = 128,
