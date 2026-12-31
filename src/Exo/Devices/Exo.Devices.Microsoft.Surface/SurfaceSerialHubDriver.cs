@@ -95,33 +95,27 @@ public partial class SurfaceSerialHubDriver :
 	private readonly SurfaceSerialHubTransport _transport;
 	private BatteryInformationExtendedRevision1 _batteryInformation;
 	private DeviceTools.Acpi.BatteryStatus _batteryState;
-	private readonly bool _isPsuConnected;
+	private bool _isPsuConnected;
 	private readonly byte[] _requestResponseBuffer;
+	private event Action<Driver, Features.BatteryState>? BatteryStateChanged;
 	private readonly ImmutableArray<ISensor> _sensors;
 	private readonly IDeviceFeatureSet<IGenericDeviceFeature> _genericFeatures;
 	private readonly IDeviceFeatureSet<IPowerManagementDeviceFeature> _powerManagementFeatures;
 	private readonly IDeviceFeatureSet<ISensorDeviceFeature> _sensorFeatures;
+	private CancellationTokenSource? _disposeCancellationTokenSource;
+	private readonly Task? _batteryWatchTask;
 
 	public override DeviceCategory DeviceCategory => DeviceCategory.Motherboard;
 	string IDeviceSerialNumberFeature.SerialNumber => ConfigurationKey.UniqueId!;
 
-	Features.BatteryState IBatteryStateDeviceFeature.BatteryState => new()
-	{
-		Level = (float)((double)_batteryState.RemainingCapacity / _batteryInformation.LastFullChargeCapacity),
-		BatteryStatus = (_batteryState.State & DeviceTools.Acpi.BatteryState.Discharging) != 0 ?
-			Features.BatteryStatus.Discharging :
-			_batteryState.PresentRate > 0 ?
-				Features.BatteryStatus.Charging :
-				Features.BatteryStatus.Idle,
-		ExternalPowerStatus = _isPsuConnected ? ExternalPowerStatus.IsConnected : ExternalPowerStatus.IsDisconnected,
-	};
+	Features.BatteryState IBatteryStateDeviceFeature.BatteryState => ComputeBatteryState(_batteryState, _batteryInformation.LastFullChargeCapacity, _isPsuConnected);
 
 	ImmutableArray<ISensor> ISensorsFeature.Sensors => _sensors;
 
 	event Action<Driver, Features.BatteryState> IBatteryStateDeviceFeature.BatteryStateChanged
 	{
-		add { }
-		remove { }
+		add => BatteryStateChanged += value;
+		remove => BatteryStateChanged -= value;
 	}
 
 	IDeviceFeatureSet<IGenericDeviceFeature> IDeviceDriver<IGenericDeviceFeature>.Features => _genericFeatures;
@@ -159,7 +153,127 @@ public partial class SurfaceSerialHubDriver :
 		_genericFeatures = FeatureSet.Create<IGenericDeviceFeature, IDeviceSerialNumberFeature>(this);
 		_powerManagementFeatures = hasBattery ? FeatureSet.Create<IPowerManagementDeviceFeature, IBatteryStateDeviceFeature>(this) : FeatureSet.Empty<IPowerManagementDeviceFeature>();
 		_sensorFeatures = FeatureSet.Create<ISensorDeviceFeature, ISensorsFeature>(this);
+		if (hasBattery)
+		{
+			_disposeCancellationTokenSource = new();
+			_batteryWatchTask = WatchBatteryChangesAsync(_disposeCancellationTokenSource.Token);
+		}
 	}
+
+	private async Task WatchBatteryChangesAsync(CancellationToken cancellationToken)
+	{
+		const byte SlotId = 0;
+		const int RequestBufferLength = 128;
+		const int InitialRetryDelay = 10;
+		const int MaximumRetryDelay = 10_000;
+
+		// We don't need a lot of memory for our purposes, but responses can vary in length.
+		// This is despite the events we care about (for now) not returning any value by themselves.
+		// We currently only use this buffer for notifications, but we could also find a way to use if for other requests later on.
+		// Having a reusable buffer for notifications is the most critical though, because we can't predict the resulting payload.
+		// Also, the allocation is placed here in first because, if it fails for any reason, it does not commit us to enabling notifications in the driver.
+		var buffer = GC.AllocateUninitializedArray<byte>(RequestBufferLength, true);
+
+		byte token;
+		try
+		{
+			token = await _transport.RegisterEvent(SurfaceSerialHubCategory.BAT, SlotId, cancellationToken).ConfigureAwait(false);
+		}
+		catch (OperationCanceledException)
+		{
+			return;
+		}
+		int retryDelay = 0;
+		try
+		{
+			while (true)
+			{
+				// This check deals with both OperationCanceledException being thrown and any other exception causing us to retry.
+				if (cancellationToken.IsCancellationRequested) return;
+				if (retryDelay > 0) await Task.Delay(retryDelay, cancellationToken).ConfigureAwait(false);
+				SurfaceSerialHubNotificationResult notification;
+				try
+				{
+					notification = await _transport.ReadPendingEvent(SurfaceSerialHubCategory.BAT, SlotId, token, cancellationToken).ConfigureAwait(false);
+					if (retryDelay != 0) retryDelay = 0;
+				}
+				catch
+				{
+					retryDelay = retryDelay == 0 ? InitialRetryDelay : Math.Min(2 * retryDelay, MaximumRetryDelay);
+					continue;
+				}
+				bool hasChanged = false;
+				while (true)
+				{
+					// Similar logic as above,this allows both retrying and dealing with cancellation.
+					if (cancellationToken.IsCancellationRequested) return;
+					if (retryDelay > 0) await Task.Delay(retryDelay, cancellationToken).ConfigureAwait(false);
+					try
+					{
+						// TODO: We should improve this to guarantee more atomicity of updates, but it will do for now.
+						switch (notification.Header.CommandId)
+						{
+						case 21:
+							var batteryInfo = await _transport.GetBatteryInformation(cancellationToken).ConfigureAwait(false);
+							if (batteryInfo.LastFullChargeCapacity != _batteryInformation.LastFullChargeCapacity)
+							{
+								_batteryInformation = batteryInfo;
+								Volatile.WriteBarrier();
+							}
+							break;
+						case 22:
+							var batteryState = await _transport.GetBatteryStatus(cancellationToken).ConfigureAwait(false);
+							hasChanged = batteryState.State != _batteryState.State ||
+								batteryState.RemainingCapacity != _batteryState.RemainingCapacity ||
+								(batteryState.State & DeviceTools.Acpi.BatteryState.Discharging) == 0 && batteryState.PresentRate > 0 != _batteryState.PresentRate > 0; ;
+							if (hasChanged)
+							{
+								_batteryState = batteryState;
+								Volatile.WriteBarrier();
+							}
+							break;
+						case 23:
+							bool isPsuConnected = await _transport.IsPsuConnected(cancellationToken).ConfigureAwait(false);
+							hasChanged = isPsuConnected != _isPsuConnected;
+							Volatile.Write(ref _isPsuConnected, isPsuConnected);
+							break;
+						default: break;
+						}
+						if (retryDelay != 0) retryDelay = 0;
+						break;
+					}
+					catch (OperationCanceledException)
+					{
+						retryDelay = retryDelay == 0 ? InitialRetryDelay : Math.Min(2 * retryDelay, MaximumRetryDelay);
+					}
+				}
+				if (hasChanged && BatteryStateChanged is { } batteryStateChanged)
+				{
+					batteryStateChanged(this, ComputeBatteryState(_batteryState, _batteryInformation.LastFullChargeCapacity, _isPsuConnected));
+				}
+			}
+		}
+		finally
+		{
+			// Try to cleanup in best effort, although we probably don't strictly need to.
+			// From my tests, the driver seems to properly reset when disconnected, but we can never be too sure.
+			using (var cts = new CancellationTokenSource(500))
+			{
+				await _transport.UnregisterEvent(SurfaceSerialHubCategory.BAT, SlotId, token, cts.Token).ConfigureAwait(false);
+			}
+		}
+	}
+
+	private static Features.BatteryState ComputeBatteryState(DeviceTools.Acpi.BatteryStatus batteryState, uint lastFullChargeCapacity, bool isPsuConnected) => new()
+	{
+		Level = (float)((double)batteryState.RemainingCapacity / lastFullChargeCapacity),
+		BatteryStatus = (batteryState.State & DeviceTools.Acpi.BatteryState.Discharging) != 0 ?
+				Features.BatteryStatus.Discharging :
+				batteryState.PresentRate > 0 ?
+					Features.BatteryStatus.Charging :
+					Features.BatteryStatus.Idle,
+		ExternalPowerStatus = isPsuConnected ? ExternalPowerStatus.IsConnected : ExternalPowerStatus.IsDisconnected,
+	};
 
 	private static byte[] AllocateAndPrepareBuffers(int fanCount)
 	{
@@ -176,10 +290,19 @@ public partial class SurfaceSerialHubDriver :
 		return buffers;
 	}
 
-	public override ValueTask DisposeAsync()
+	public override async ValueTask DisposeAsync()
 	{
+		if (Interlocked.Exchange(ref _disposeCancellationTokenSource, null) is { } cts)
+		{
+			cts.Cancel();
+			cts.Dispose();
+			if (_batteryWatchTask is { } batteryWatchTask)
+			{
+				try { await batteryWatchTask.ConfigureAwait(false); }
+				catch { }
+			}
+		}
 		_transport.Dispose();
-		return ValueTask.CompletedTask;
 	}
 
 	private async ValueTask<ushort> GetFanSpeed(uint fanIndex, CancellationToken cancellationToken)
