@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using DeviceTools.Acpi;
+using DeviceTools.SurfaceSerialHub.CommandModel;
 
 namespace DeviceTools.SurfaceSerialHub;
 
@@ -238,137 +239,32 @@ public static class SurfaceSerialHubExtensions
 {
 	extension(SurfaceSerialHubTransport transport)
 	{
-		public ValueTask<SurfaceSerialHubVersion> GetVersionAsync(CancellationToken cancellationToken)
-			=> transport.SendRequestAsync<SurfaceSerialHubVersion>(SurfaceSerialHubTargetCategory.SurfaceAggregatorModule, 1, 0, true, 19, cancellationToken);
+		public ValueTask<TResponse> SendRequestAsync<TCategory, TCommand, TResponse>(CancellationToken cancellationToken)
+			where TCategory : ISurfaceSerialHubTargetCategory
+			where TCommand : ISurfaceSerialHubResponseCommand<TCategory, TCommand, TResponse>
+			where TResponse : unmanaged, ISurfaceSerialHubResponseMessage<TCategory, TCommand, TResponse>
+			=> transport.SendRequestAsync<TResponse>(TCommand.TargetCategory, 1, 0, TCommand.IsSynchronous, TCommand.CommandId, cancellationToken);
 
-		public ValueTask<byte> GetFanCount(CancellationToken cancellationToken)
-			=> transport.SendRequestAsync<byte>(SurfaceSerialHubTargetCategory.Fan, 1, 0, true, 3, cancellationToken);
+		public ValueTask<TResponse> SendRequestAsync<TCategory, TCommand, TResponse>(byte deviceId, byte instanceId, CancellationToken cancellationToken)
+			where TCategory : ISurfaceSerialHubTargetCategory
+			where TCommand : ISurfaceSerialHubResponseCommand<TCategory, TCommand, TResponse>
+			where TResponse : unmanaged, ISurfaceSerialHubResponseMessage<TCategory, TCommand, TResponse>
+			=> transport.SendRequestAsync<TResponse>(TCommand.TargetCategory, deviceId, instanceId, TCommand.IsSynchronous, TCommand.CommandId, cancellationToken);
 
-		public ValueTask<ushort> GetFanSpeed(byte fanId, CancellationToken cancellationToken)
-			=> transport.SendRequestAsync<ushort>(SurfaceSerialHubTargetCategory.Fan, 1, fanId, true, 1, cancellationToken);
+		public ValueTask<TResponse> SendRequestAsync<TCategory, TCommand, TRequest, TResponse>(TRequest request, CancellationToken cancellationToken)
+			where TCategory : ISurfaceSerialHubTargetCategory
+			where TCommand : ISurfaceSerialHubRequestResponseCommand<TCategory, TCommand, TRequest, TResponse>
+			where TRequest : unmanaged, ISurfaceSerialHubResponseRequestMessage<TCategory, TCommand, TRequest, TResponse>
+			where TResponse : unmanaged, ISurfaceSerialHubRequestResponseMessage<TCategory, TCommand, TRequest, TResponse>
+			=> transport.SendRequestAsync<TRequest, TResponse>(TCommand.TargetCategory, 1, 0, TCommand.IsSynchronous, TCommand.CommandId, request, cancellationToken);
 
-		public ValueTask<DeviceStatus> GetBatteryDeviceStatus(CancellationToken cancellationToken)
-			=> transport.SendRequestAsync<DeviceStatus>(SurfaceSerialHubTargetCategory.Battery, 1, 0, true, 1, cancellationToken);
-
-		public ValueTask<BatteryStatus> GetBatteryStatus(CancellationToken cancellationToken)
-			=> transport.SendRequestAsync<BatteryStatus>(SurfaceSerialHubTargetCategory.Battery, 1, 0, true, 3, cancellationToken);
-
-		public async ValueTask<BatteryInformationExtendedRevision1> GetBatteryInformation(CancellationToken cancellationToken)
-		{
-			var buffer = ArrayPool<byte>.Shared.Rent(4096);
-			try
-			{
-				MemoryMarshal.Write(buffer, new SurfaceSerialHubRequestHeader(SurfaceSerialHubTargetCategory.Battery, 1, 0, true, 2, 0));
-				int requestLength = Unsafe.SizeOf<SurfaceSerialHubRequestHeader>();
-				int responseLength = await transport.SendRawRequestAsync(buffer.AsMemory(0, requestLength), buffer.AsMemory(requestLength), cancellationToken);
-				if (responseLength < 8) throw new InvalidDataException();
-				ReadOnlySpan<byte> response = buffer.AsSpan(requestLength, responseLength);
-				byte revision = MemoryMarshal.Read<byte>(response);
-				if (revision > 1) throw new InvalidOperationException($"Unsupported _BIC revision: {revision}.");
-				int minimumExpectedSize = 1 + 16 * sizeof(uint) + 4;
-				if (revision >= 1) minimumExpectedSize += sizeof(uint);
-				if (responseLength < minimumExpectedSize) throw new InvalidDataException($"Response is to small for _BIX revision {revision}.");
-				var remaining = response[1..];
-				var powerUnit = (BatteryPowerUnit)ParseUInt32(ref remaining);
-				uint designCapacity = ParseUInt32(ref remaining);
-				uint lastFullChargeCapacity = ParseUInt32(ref remaining);
-				var batteryTechnology = (BatteryTechnology)ParseUInt32(ref remaining);
-				uint designVoltage = ParseUInt32(ref remaining);
-				uint warningDesignCapacity = ParseUInt32(ref remaining);
-				uint lowDesignCapacity = ParseUInt32(ref remaining);
-				uint cycleCount = ParseUInt32(ref remaining);
-				uint measurementAccuracy = ParseUInt32(ref remaining);
-				uint maxSamplingTime = ParseUInt32(ref remaining);
-				uint minSamplingTime = ParseUInt32(ref remaining);
-				uint maxAveragingInterval = ParseUInt32(ref remaining);
-				uint minAveragingInterval = ParseUInt32(ref remaining);
-				uint batteryCapacityGranularity1 = ParseUInt32(ref remaining);
-				uint batteryCapacityGranularity2 = ParseUInt32(ref remaining);
-				string? modelNumber = ParseFixedLengthString(ref remaining, 21);
-				string? serialNumber = ParseFixedLengthString(ref remaining, 11);
-				string? batteryType = ParseFixedLengthString(ref remaining, 5);
-				string? oemInformation = ParseFixedLengthString(ref remaining, 21);
-				BatterySwappingCapability batterySwappingCapability;
-				if (revision >= 1)
-				{
-					batterySwappingCapability = (BatterySwappingCapability)MemoryMarshal.Read<uint>(remaining);
-				}
-				else
-				{
-					batterySwappingCapability = default;
-				}
-				return new BatteryInformationExtendedRevision1
-				{
-					Revision = revision,
-					PowerUnit = powerUnit,
-					DesignCapacity = designCapacity,
-					LastFullChargeCapacity = lastFullChargeCapacity,
-					BatteryTechnology = batteryTechnology,
-					DesignVoltage = designVoltage,
-					WarningDesignCapacity = warningDesignCapacity,
-					LowDesignCapacity = lowDesignCapacity,
-					CycleCount = cycleCount,
-					MeasurementAccuracy = measurementAccuracy,
-					MaxSamplingTime = maxSamplingTime,
-					MinSamplingTime = minSamplingTime,
-					MaxAveragingInterval = maxAveragingInterval,
-					MinAveragingInterval = minAveragingInterval,
-					BatteryCapacityGranularity1 = batteryCapacityGranularity1,
-					BatteryCapacityGranularity2 = batteryCapacityGranularity2,
-					ModelNumber = modelNumber,
-					SerialNumber = serialNumber,
-					BatteryType = batteryType,
-					OemInformation = oemInformation,
-					BatterySwappingCapability = batterySwappingCapability,
-				};
-			}
-			finally
-			{
-				ArrayPool<byte>.Shared.Return(buffer);
-			}
-		}
-
-		public async ValueTask<bool> IsPsuConnected(CancellationToken cancellationToken)
-			=> await transport.SendRequestAsync<uint>(SurfaceSerialHubTargetCategory.Battery, 1, 0, true, 13, cancellationToken).ConfigureAwait(false) != 0;
+		public ValueTask<TResponse> SendRequestAsync<TCategory, TCommand, TRequest, TResponse>(byte deviceId, byte instanceId, TRequest request, CancellationToken cancellationToken)
+			where TCategory : ISurfaceSerialHubTargetCategory
+			where TCommand : ISurfaceSerialHubRequestResponseCommand<TCategory, TCommand, TRequest, TResponse>
+			where TRequest : unmanaged, ISurfaceSerialHubResponseRequestMessage<TCategory, TCommand, TRequest, TResponse>
+			where TResponse : unmanaged, ISurfaceSerialHubRequestResponseMessage<TCategory, TCommand, TRequest, TResponse>
+			=> transport.SendRequestAsync<TRequest, TResponse>(TCommand.TargetCategory, deviceId, instanceId, TCommand.IsSynchronous, TCommand.CommandId, request, cancellationToken);
 	}
-
-	private static uint ParseUInt32(ref ReadOnlySpan<byte> buffer)
-	{
-		uint value = MemoryMarshal.Read<uint>(buffer);
-		buffer = buffer[sizeof(uint)..];
-		return value;
-	}
-
-	private static string? ParseFixedLengthString(ref ReadOnlySpan<byte> buffer, int length)
-	{
-		string? result = ParseNullTerminatedAsciiString(buffer[0..length]);
-		buffer = buffer[length..];
-		return result;
-	}
-
-	private static string? ParseNullTerminatedAsciiString(ReadOnlySpan<byte> buffer)
-	{
-		int index = buffer.IndexOf((byte)0);
-		if (index >= 0) buffer = buffer[..index];
-		return buffer.Length > 0 ? Encoding.ASCII.GetString(buffer) : null;
-	}
-
-	//private static string? ParseNullTerminatedAsciiString(ref ReadOnlySpan<byte> buffer)
-	//{
-	//	int index = buffer.IndexOf((byte)0);
-	//	ReadOnlySpan<byte> stringBuffer;
-	//	if (index < 0)
-	//	{
-	//		stringBuffer = buffer;
-	//		buffer = buffer[index..];
-	//	}
-	//	else
-	//	{
-	//		stringBuffer = buffer[..index];
-	//		buffer = buffer[(index + 1)..];
-	//	}
-	//	return stringBuffer.Length > 0 ? Encoding.ASCII.GetString(stringBuffer) : null;
-	//}
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]

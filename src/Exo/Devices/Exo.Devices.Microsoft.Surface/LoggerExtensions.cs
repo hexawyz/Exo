@@ -5,6 +5,6 @@ namespace Exo.Devices.Microsoft.Surface;
 
 internal static partial class LoggerExtensions
 {
-	[LoggerMessage(Level = LogLevel.Information, Message = "Found Surface Serial Hub Version {Version}.")]
-	public static partial void SurfaceSerialHubFoundVersion(this ILogger logger, SurfaceSerialHubVersion version);
+	[LoggerMessage(Level = LogLevel.Information, Message = "Surface Serial Hub Firmware Version is {Version}.")]
+	public static partial void SurfaceSerialHubFirmwareVersion(this ILogger logger, TargetCategories.SurfaceAggregatorModule.GetFirmwareVersion.Response version);
 }

@@ -10,6 +10,10 @@ using Exo.Features.PowerManagement;
 using Exo.Features.Sensors;
 using Exo.Sensors;
 using Microsoft.Extensions.Logging;
+using static DeviceTools.SurfaceSerialHub.TargetCategories;
+using static DeviceTools.SurfaceSerialHub.TargetCategories.SurfaceAggregatorModule;
+using static DeviceTools.SurfaceSerialHub.TargetCategories.Fan;
+using static DeviceTools.SurfaceSerialHub.TargetCategories.Battery;
 
 namespace Exo.Devices.Microsoft.Surface;
 
@@ -53,18 +57,18 @@ public partial class SurfaceSerialHubDriver :
 		var transport = new SurfaceSerialHubTransport(sshDeviceInterfaces[0].Id);
 		try
 		{
-			var version = await transport.GetVersionAsync(cancellationToken).ConfigureAwait(false);
-			logger.SurfaceSerialHubFoundVersion(version);
-			var batteryDeviceStatus = await transport.GetBatteryDeviceStatus(cancellationToken).ConfigureAwait(false);
+			var version = await transport.SendRequestAsync<SurfaceAggregatorModule, GetFirmwareVersion, GetFirmwareVersion.Response>(cancellationToken);
+			logger.SurfaceSerialHubFirmwareVersion(version);
+			var batteryDeviceStatus = (await transport.SendRequestAsync<Battery, GetBatteryDeviceStatus, GetBatteryDeviceStatus.Response>(cancellationToken).ConfigureAwait(false)).Status;
 			bool hasBattery = (batteryDeviceStatus & DeviceStatus.Present) != 0;
-			BatteryInformationExtendedRevision1 batteryInfo;
+			GetBatteryInformation.Response batteryInfo;
 			DeviceTools.Acpi.BatteryStatus batteryState;
 			bool isPsuConnected;
 			if (hasBattery)
 			{
-				batteryInfo = await transport.GetBatteryInformation(cancellationToken).ConfigureAwait(false);
-				batteryState = await transport.GetBatteryStatus(cancellationToken).ConfigureAwait(false);
-				isPsuConnected = await transport.IsPsuConnected(cancellationToken).ConfigureAwait(false);
+				batteryInfo = await transport.SendRequestAsync<Battery, GetBatteryInformation, GetBatteryInformation.Response>(cancellationToken).ConfigureAwait(false);
+				batteryState = (await transport.SendRequestAsync<Battery, GetBatteryStatus, GetBatteryStatus.Response>(cancellationToken).ConfigureAwait(false)).Status;
+				isPsuConnected = (await transport.SendRequestAsync<Battery, IsPsuConnected, IsPsuConnected.Response>(cancellationToken).ConfigureAwait(false)).IsPsuConnected;
 			}
 			else
 			{
@@ -72,7 +76,7 @@ public partial class SurfaceSerialHubDriver :
 				batteryState = default;
 				isPsuConnected = false;
 			}
-			int fanCount = await transport.GetFanCount(cancellationToken).ConfigureAwait(false);
+			var fanCount = (await transport.SendRequestAsync<Fan, GetFanCount, GetFanCount.Response>(cancellationToken)).FanCount;
 			if (fanCount > FanSpeedSensorIds.Count) throw new InvalidOperationException($"Configurations with {fanCount} are not supported yet.");
 			return new(keys, new SurfaceSerialHubDriver(logger, transport, hasBattery, batteryInfo, batteryState, isPsuConnected, fanCount, samDevice.Id, acpiDeviceName, product, serialNumber));
 		}
@@ -93,7 +97,7 @@ public partial class SurfaceSerialHubDriver :
 
 	private readonly ILogger<SurfaceSerialHubDriver> _logger;
 	private readonly SurfaceSerialHubTransport _transport;
-	private BatteryInformationExtendedRevision1 _batteryInformation;
+	private GetBatteryInformation.Response _batteryInformation;
 	private DeviceTools.Acpi.BatteryStatus _batteryState;
 	private bool _isPsuConnected;
 	private readonly byte[] _requestResponseBuffer;
@@ -127,7 +131,7 @@ public partial class SurfaceSerialHubDriver :
 		ILogger<SurfaceSerialHubDriver> logger,
 		SurfaceSerialHubTransport transport,
 		bool hasBattery,
-		BatteryInformationExtendedRevision1 initialBatteryInformation,
+		GetBatteryInformation.Response initialBatteryInformation,
 		DeviceTools.Acpi.BatteryStatus initialBatteryState,
 		bool isPsuConnected,
 		int fanCount,
@@ -214,7 +218,7 @@ public partial class SurfaceSerialHubDriver :
 						switch (notification.Header.CommandId)
 						{
 						case 21:
-							var batteryInfo = await _transport.GetBatteryInformation(cancellationToken).ConfigureAwait(false);
+							var batteryInfo = await _transport.SendRequestAsync<Battery, GetBatteryInformation, GetBatteryInformation.Response>(cancellationToken).ConfigureAwait(false);
 							if (batteryInfo.LastFullChargeCapacity != _batteryInformation.LastFullChargeCapacity)
 							{
 								_batteryInformation = batteryInfo;
@@ -222,7 +226,7 @@ public partial class SurfaceSerialHubDriver :
 							}
 							break;
 						case 22:
-							var batteryState = await _transport.GetBatteryStatus(cancellationToken).ConfigureAwait(false);
+							var batteryState = (await _transport.SendRequestAsync<Battery, GetBatteryStatus, GetBatteryStatus.Response>(cancellationToken).ConfigureAwait(false)).Status;
 							hasChanged = batteryState.State != _batteryState.State ||
 								batteryState.RemainingCapacity != _batteryState.RemainingCapacity ||
 								(batteryState.State & DeviceTools.Acpi.BatteryState.Discharging) == 0 && batteryState.PresentRate > 0 != _batteryState.PresentRate > 0; ;
@@ -233,7 +237,7 @@ public partial class SurfaceSerialHubDriver :
 							}
 							break;
 						case 23:
-							bool isPsuConnected = await _transport.IsPsuConnected(cancellationToken).ConfigureAwait(false);
+							bool isPsuConnected = (await _transport.SendRequestAsync<Battery, IsPsuConnected, IsPsuConnected.Response>(cancellationToken).ConfigureAwait(false)).IsPsuConnected;
 							hasChanged = isPsuConnected != _isPsuConnected;
 							Volatile.Write(ref _isPsuConnected, isPsuConnected);
 							break;
