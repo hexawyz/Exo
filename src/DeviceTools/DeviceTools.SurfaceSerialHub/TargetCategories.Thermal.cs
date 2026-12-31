@@ -8,19 +8,19 @@ public static partial class TargetCategories
 	{
 		public sealed partial class GetTemperature : ISurfaceSerialHubResponseCommand<Thermal, GetTemperature, GetTemperature.Response>, ISurfaceSerialHubCommandWithInstanceId
 		{
-			static byte ISurfaceSerialHubCommand.CommandId => 1;
+			public static byte CommandId => 1;
 			private GetTemperature() { }
 		}
 
 		public sealed partial class GetSensorsInformation : ISurfaceSerialHubResponseCommand<Thermal, GetSensorsInformation, GetSensorsInformation.Response>, ISurfaceSerialHubCommandWithoutInstanceId
 		{
-			static byte ISurfaceSerialHubCommand.CommandId => 13;
+			public static byte CommandId => 13;
 			private GetSensorsInformation() { }
 		}
 
 		public sealed partial class GetSensorInformation : ISurfaceSerialHubResponseCommand<Thermal, GetSensorInformation, GetSensorInformation.Response>, ISurfaceSerialHubCommandWithInstanceId
 		{
-			static byte ISurfaceSerialHubCommand.CommandId => 14;
+			public static byte CommandId => 14;
 			private GetSensorInformation() { }
 		}
 	}

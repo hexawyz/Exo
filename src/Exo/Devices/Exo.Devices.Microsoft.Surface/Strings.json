@@ -1,0 +1,26 @@
+{
+	// I_RTS 1~10 sensor names (Real Temperature Sensors)
+	"4a44088f-f74a-445e-a7b9-33607c6eeb62": { "en": "I_RTS1" },
+	"26652dc7-e1e2-4ff7-b1b9-621741d5fc78": { "en": "I_RTS2" },
+	"fe1799e1-c861-4049-b1aa-b981538a932e": { "en": "I_RTS3" },
+	"fb9d90bd-178d-4d27-bc15-d3be4df37b5d": { "en": "I_RTS4" },
+	"4572e8ca-e8b7-4e0c-a47e-c64a63066f3e": { "en": "I_RTS5" },
+	"0ed5a678-d966-4ae0-9854-1e18e4341d8c": { "en": "I_RTS6" },
+	"faa765c1-f801-4c25-ade2-d9aad3f26a8d": { "en": "I_RTS7" },
+	"2aa12d02-df55-4485-a3b6-9749bd6b335c": { "en": "I_RTS8" },
+	"b61ca986-09d2-448d-bcf1-e8c6e44927a7": { "en": "I_RTS9" },
+	"97158e97-e505-4331-b2e1-7ecc43cb00dd": { "en": "I_RTS10" },
+	"e88e5d9c-a6e4-48d4-8e1c-270c09e2c7d7": { "en": "I_RTS_TP" },
+	"14d3a414-1816-4915-9573-8d6389e46115": { "en": "I_RTS_CRIT" },
+	// I_RTS 1~10 sensor names (Virtual Temperature Sensors)
+	"f165a2e1-8343-4972-b0af-8c898ec3beb2": { "en": "I_VTS1" },
+	"f88b57de-2a29-4272-a53f-5965e1909a18": { "en": "I_VTS2" },
+	"24bf9d64-6e76-44de-968d-2dd18c0c6b71": { "en": "I_VTS3" },
+	"9a3d41c7-5444-41f8-968c-b500c2947e98": { "en": "I_VTS4" },
+	"dc9802cb-3bcb-4bab-b21f-e9f4015ec823": { "en": "I_VTS5" },
+	"46bd5fac-b599-42d3-a5f1-b4068a436406": { "en": "I_VTS6" },
+	"cfef5a94-820f-41a9-82e6-0a092b703547": { "en": "I_VTS7" },
+	"b131dd65-f2b3-4543-a97a-fbefde44ada8": { "en": "I_VTS8" },
+	"e1319c79-bf4e-4ae9-90b4-7ee1f109fdff": { "en": "I_VTS9" },
+	"d69cf7bc-95c0-4489-ac35-40f756df759c": { "en": "I_VTS10" }
+}

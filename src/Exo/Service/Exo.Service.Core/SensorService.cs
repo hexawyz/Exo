@@ -254,19 +254,31 @@ internal sealed partial class SensorService : IChangeSource<SensorDeviceInformat
 			for (int i = 0; i < sensors.Length; i++)
 			{
 				var sensor = sensors[i];
-				if (!sensorStates.TryAdd(sensor.SensorId, SensorState.Create(_sensorStateLogger, this, groupedQueryState, sensor)))
+				if (sensor.SensorId == default)
 				{
-					// We ignore all sensors and discard the device if there is a duplicate ID.
-					// TODO: Log an error.
-					sensorInfos = [];
-					sensorStates.Clear();
-					break;
+					// Reject null IDs for sanity.
+					_logger.SensorServiceNullSensorIdError(notification.DeviceInformation.Id, notification.DeviceInformation.FriendlyName);
+					goto EnumerationError;
+				}
+				else if (!sensorStates.TryAdd(sensor.SensorId, SensorState.Create(_sensorStateLogger, this, groupedQueryState, sensor)))
+				{
+					// Reject duplicate sensors ID.
+					_logger.SensorServiceDuplicateSensorIdError(notification.DeviceInformation.Id, notification.DeviceInformation.FriendlyName, sensor.SensorId);
+					goto EnumerationError;
 				}
 				var info = BuildSensorInformation(sensor);
 				addedSensorInfosById.Add(info.SensorId, info);
 				sensorInfos[i] = info;
+				continue;
 			}
-
+			goto SensorsEnumerated;
+		EnumerationError:;
+			// We ignore all sensors and discard the device if there is an error during enumeration.
+			// These errors are more likely to be encountered during development of drivers,
+			// but it is equally important to provide good feedback so that drivers are designed properly.
+			sensorInfos = [];
+			sensorStates.Clear();
+		SensorsEnumerated:;
 			if (sensorInfos.Length == 0)
 			{
 				if (_deviceStates.TryRemove(notification.DeviceInformation.Id, out var state))

@@ -1,9 +1,11 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using DeviceTools;
 using DeviceTools.Acpi;
 using DeviceTools.SurfaceSerialHub;
+using DeviceTools.SurfaceSerialHub.NativeTypes;
 using Exo.Discovery;
 using Exo.Features;
 using Exo.Features.PowerManagement;
@@ -11,9 +13,10 @@ using Exo.Features.Sensors;
 using Exo.Sensors;
 using Microsoft.Extensions.Logging;
 using static DeviceTools.SurfaceSerialHub.TargetCategories;
-using static DeviceTools.SurfaceSerialHub.TargetCategories.SurfaceAggregatorModule;
-using static DeviceTools.SurfaceSerialHub.TargetCategories.Fan;
 using static DeviceTools.SurfaceSerialHub.TargetCategories.Battery;
+using static DeviceTools.SurfaceSerialHub.TargetCategories.Fan;
+using static DeviceTools.SurfaceSerialHub.TargetCategories.SurfaceAggregatorModule;
+using static DeviceTools.SurfaceSerialHub.TargetCategories.Thermal;
 
 namespace Exo.Devices.Microsoft.Surface;
 
@@ -69,6 +72,7 @@ public partial class SurfaceSerialHubDriver :
 				batteryInfo = await transport.SendRequestAsync<Battery, GetBatteryInformation, GetBatteryInformation.Response>(cancellationToken).ConfigureAwait(false);
 				batteryState = (await transport.SendRequestAsync<Battery, GetBatteryStatus, GetBatteryStatus.Response>(cancellationToken).ConfigureAwait(false)).Status;
 				isPsuConnected = (await transport.SendRequestAsync<Battery, IsPsuConnected, IsPsuConnected.Response>(cancellationToken).ConfigureAwait(false)).IsPsuConnected;
+				logger.SurfaceSerialHubBatteryFound();
 			}
 			else
 			{
@@ -76,9 +80,78 @@ public partial class SurfaceSerialHubDriver :
 				batteryState = default;
 				isPsuConnected = false;
 			}
-			var fanCount = (await transport.SendRequestAsync<Fan, GetFanCount, GetFanCount.Response>(cancellationToken)).FanCount;
+			// We read the list thermal sensors, then read their names and if we can, assign a GUID to them. If we can't, we evict them.
+			var thermalSensorsInfo = await transport.SendRequestAsync<Thermal, GetSensorsInformation, GetSensorsInformation.Response>(cancellationToken).ConfigureAwait(false);
+			var thermalSensorCount = thermalSensorsInfo.InstanceIds.GetLength();
+			logger.SurfaceSerialHubTemperatureSensorCount((byte)thermalSensorCount);
+			var finalThermalSensorsInformations = new TemepratureSensorInformation[thermalSensorCount];
+			int finalThermalSensorCount = 0;
+			int unknownSensorCount = 0;
+			// The name matching recognizes I_RTS and I_VTS numbered sensors, as well as I_RTS_TP and I_RTS_CRIT.
+			// We need to add extra mappings for sensors if some are not found, but hopefully the preallocated IDs are enough.
+			for (int i = 0; i < thermalSensorCount; i++)
+			{
+				Guid guid;
+				var sensorInformation = await transport.SendRequestAsync<Thermal, GetSensorInformation, GetSensorInformation.Response>(1, thermalSensorsInfo.InstanceIds[i], cancellationToken);
+				if (logger.IsEnabled(LogLevel.Debug))
+				{
+					logger.SurfaceSerialHubTemperatureSensorName((byte)i, sensorInformation.SensorName.ToString());
+				}
+				if (sensorInformation.SensorName.AsSpan().StartsWith("I_"u8))
+				{
+					if (sensorInformation.SensorName.AsSpan().StartsWith("I_RTS"u8))
+					{
+						if (sensorInformation.SensorName.AsSpan().SequenceEqual("I_RTS_TP"u8))
+						{
+							guid = RtsTpTemperatureSensorId;
+						}
+						else if (sensorInformation.SensorName.AsSpan().SequenceEqual("I_RTS_CRIT"u8))
+						{
+							guid = RtsCritSensorId;
+						}
+						else if (byte.TryParse(sensorInformation.SensorName.AsSpan()[5..], NumberStyles.None, CultureInfo.InvariantCulture, out byte rtsId) && rtsId >= 0 && rtsId <= RtsTemperatureSensorIds.Count)
+						{
+							guid = RtsTemperatureSensorIds[rtsId - 1];
+						}
+						else
+						{
+							goto NameNotFound;
+						}
+					}
+					else if (sensorInformation.SensorName.AsSpan().StartsWith("I_VTS"u8))
+					{
+						if (byte.TryParse(sensorInformation.SensorName.AsSpan()[5..], NumberStyles.None, CultureInfo.InvariantCulture, out byte rtsId) && rtsId >= 0 && rtsId <= VtsTemperatureSensorIds.Count)
+						{
+							guid = VtsTemperatureSensorIds[rtsId - 1];
+						}
+						else
+						{
+							goto NameNotFound;
+						}
+					}
+					else
+					{
+						goto NameNotFound;
+					}
+					goto NameFound;
+				NameNotFound:;
+					if (unknownSensorCount < UnknownTemperatureSensorIds.Count)
+					{
+						guid = UnknownTemperatureSensorIds[unknownSensorCount++];
+					}
+					else
+					{
+						continue;
+					}
+				NameFound:;
+					finalThermalSensorsInformations[finalThermalSensorCount++] = new(guid, thermalSensorsInfo.InstanceIds[i]);
+				}
+			}
+
+			byte fanCount = (await transport.SendRequestAsync<Fan, GetFanCount, GetFanCount.Response>(cancellationToken).ConfigureAwait(false)).FanCount;
+			logger.SurfaceSerialHubFanCount(fanCount);
 			if (fanCount > FanSpeedSensorIds.Count) throw new InvalidOperationException($"Configurations with {fanCount} are not supported yet.");
-			return new(keys, new SurfaceSerialHubDriver(logger, transport, hasBattery, batteryInfo, batteryState, isPsuConnected, fanCount, samDevice.Id, acpiDeviceName, product, serialNumber));
+			return new(keys, new SurfaceSerialHubDriver(logger, transport, hasBattery, batteryInfo, batteryState, isPsuConnected, finalThermalSensorsInformations.AsSpan(0, finalThermalSensorCount), fanCount, samDevice.Id, acpiDeviceName, product, serialNumber));
 		}
 		catch
 		{
@@ -126,7 +199,7 @@ public partial class SurfaceSerialHubDriver :
 	IDeviceFeatureSet<IPowerManagementDeviceFeature> IDeviceDriver<IPowerManagementDeviceFeature>.Features => _powerManagementFeatures;
 	IDeviceFeatureSet<ISensorDeviceFeature> IDeviceDriver<ISensorDeviceFeature>.Features => _sensorFeatures;
 
-	public SurfaceSerialHubDriver
+	private SurfaceSerialHubDriver
 	(
 		ILogger<SurfaceSerialHubDriver> logger,
 		SurfaceSerialHubTransport transport,
@@ -134,6 +207,7 @@ public partial class SurfaceSerialHubDriver :
 		GetBatteryInformation.Response initialBatteryInformation,
 		DeviceTools.Acpi.BatteryStatus initialBatteryState,
 		bool isPsuConnected,
+		ReadOnlySpan<TemepratureSensorInformation> thermalSensorInformations,
 		int fanCount,
 		string deviceName,
 		string acpiDeviceName,
@@ -147,11 +221,16 @@ public partial class SurfaceSerialHubDriver :
 		_batteryInformation = initialBatteryInformation;
 		_batteryState = initialBatteryState;
 		_isPsuConnected = isPsuConnected;
-		_requestResponseBuffer = AllocateAndPrepareBuffers(fanCount);
-		var sensors = new ISensor[fanCount];
-		for (int i = 0; i < fanCount; i++)
+		_requestResponseBuffer = AllocateAndPrepareBuffers(fanCount, thermalSensorInformations);
+		var sensors = new ISensor[fanCount + thermalSensorInformations.Length];
+		int sensorIndex = 0;
+		for (int i = 0; i < fanCount; i++, sensorIndex++)
 		{
-			sensors[i] = new FanSensor(this, (byte)i);
+			sensors[i] = new FanSensor(this, (ushort)sensorIndex, (byte)i);
+		}
+		for (int i = 0; i < thermalSensorInformations.Length; i++, sensorIndex++)
+		{
+			sensors[sensorIndex] = new TemperatureSensor(this, (ushort)sensorIndex, (byte)i, thermalSensorInformations[i].SensorId);
 		}
 		_sensors = ImmutableCollectionsMarshal.AsImmutableArray(sensors);
 		_genericFeatures = FeatureSet.Create<IGenericDeviceFeature, IDeviceSerialNumberFeature>(this);
@@ -279,17 +358,24 @@ public partial class SurfaceSerialHubDriver :
 		ExternalPowerStatus = isPsuConnected ? ExternalPowerStatus.IsConnected : ExternalPowerStatus.IsDisconnected,
 	};
 
-	private static byte[] AllocateAndPrepareBuffers(int fanCount)
+	private static byte[] AllocateAndPrepareBuffers(int fanCount, ReadOnlySpan<TemepratureSensorInformation> temperatureSensorInformations)
 	{
 		const int RequestBufferLength = 7;
 		const int ResponseBufferLength = 2;
 		const int BufferLength = RequestBufferLength + ResponseBufferLength;
 
-		var buffers = GC.AllocateUninitializedArray<byte>(fanCount * BufferLength);
+		int twoByteSensorCount = fanCount + temperatureSensorInformations.Length;
+		var buffers = GC.AllocateUninitializedArray<byte>(twoByteSensorCount * BufferLength);
 		for (int i = 0; i < fanCount; i++)
 		{
 			var buffer = buffers.AsSpan(BufferLength * i, BufferLength);
-			MemoryMarshal.Write(buffer, new SurfaceSerialHubRequestHeader(SurfaceSerialHubTargetCategory.Fan, 1, (byte)(i + 1), true, 1, 0));
+			MemoryMarshal.Write(buffer, new SurfaceSerialHubRequestHeader(SurfaceSerialHubTargetCategory.Fan, 1, (byte)(i + 1), true, GetFanSpeed.CommandId, 0));
+		}
+		int baseTemperatureBufferIndex = fanCount * BufferLength;
+		for (int i = 0; i < temperatureSensorInformations.Length; i++)
+		{
+			var buffer = buffers.AsSpan(baseTemperatureBufferIndex + BufferLength * i, BufferLength);
+			MemoryMarshal.Write(buffer, new SurfaceSerialHubRequestHeader(SurfaceSerialHubTargetCategory.Thermal, 1, temperatureSensorInformations[i].InstanceId, true, GetTemperature.CommandId, 0));
 		}
 		return buffers;
 	}
@@ -309,14 +395,12 @@ public partial class SurfaceSerialHubDriver :
 		_transport.Dispose();
 	}
 
-	private async ValueTask<ushort> GetFanSpeed(uint fanIndex, CancellationToken cancellationToken)
+	private async ValueTask<ushort> GetTwoByteSensorValue(uint sensorIndex, CancellationToken cancellationToken)
 	{
 		const int RequestBufferLength = 7;
 		const int ResponseBufferLength = 2;
 		const int BufferLength = RequestBufferLength + ResponseBufferLength;
-		Debug.Assert(fanIndex < 2);
-		if (fanIndex > 1) return default;
-		var buffer = MemoryMarshal.CreateFromPinnedArray(_requestResponseBuffer, (int)(BufferLength * fanIndex), BufferLength);
+		var buffer = MemoryMarshal.CreateFromPinnedArray(_requestResponseBuffer, (int)(BufferLength * sensorIndex), BufferLength);
 		var requestBuffer = buffer[..RequestBufferLength];
 		var responseBuffer = buffer[RequestBufferLength..];
 		int count = await _transport.SendRawRequestAsync(requestBuffer, responseBuffer, cancellationToken).ConfigureAwait(false);
@@ -327,19 +411,50 @@ public partial class SurfaceSerialHubDriver :
 	private sealed class FanSensor : IPolledSensor<ushort>
 	{
 		private readonly SurfaceSerialHubDriver _owner;
-		private readonly uint _fanIndex;
+		private readonly ushort _sensorIndex;
+		private readonly byte _fanSensorIndex;
 
-		public FanSensor(SurfaceSerialHubDriver owner, uint fanIndex)
+		public FanSensor(SurfaceSerialHubDriver owner, ushort sensorIndex, byte fanSensorIndex)
 		{
 			_owner = owner;
-			_fanIndex = fanIndex;
+			_sensorIndex = sensorIndex;
+			_fanSensorIndex = fanSensorIndex;
 		}
 
 		public ushort? ScaleMinimumValue => 0;
 		public ushort? ScaleMaximumValue => 5500;
-		public Guid SensorId => FanSpeedSensorIds[(int)_fanIndex];
+		public Guid SensorId => FanSpeedSensorIds[_fanSensorIndex];
 		public SensorUnit Unit => SensorUnit.RotationsPerMinute;
 
-		public ValueTask<ushort> GetValueAsync(CancellationToken cancellationToken) => _owner.GetFanSpeed(_fanIndex, cancellationToken);
+		public ValueTask<ushort> GetValueAsync(CancellationToken cancellationToken) => _owner.GetTwoByteSensorValue(_sensorIndex, cancellationToken);
+	}
+
+	private sealed class TemperatureSensor : IPolledSensor<float>
+	{
+		private readonly SurfaceSerialHubDriver _owner;
+		private readonly ushort _sensorIndex;
+		private readonly byte _temperatureSensorIndex;
+		private readonly Guid _sensorId;
+
+		public TemperatureSensor(SurfaceSerialHubDriver owner, ushort sensorIndex, byte temperatureSensorIndex, Guid sensorId)
+		{
+			_owner = owner;
+			_sensorIndex = sensorIndex;
+			_sensorId = sensorId;
+		}
+
+		public float? ScaleMinimumValue => 0;
+		public float? ScaleMaximumValue => 100;
+		public Guid SensorId => _sensorId;
+		public SensorUnit Unit => SensorUnit.Celsius;
+
+		public async ValueTask<float> GetValueAsync(CancellationToken cancellationToken)
+			=> await _owner.GetTwoByteSensorValue(_sensorIndex, cancellationToken) / 100f;
+	}
+
+	private readonly struct TemepratureSensorInformation(Guid sensorId, byte instanceId)
+	{
+		public readonly Guid SensorId = sensorId;
+		public readonly byte InstanceId = instanceId;
 	}
 }

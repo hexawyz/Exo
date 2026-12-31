@@ -8,13 +8,13 @@ public static partial class TargetCategories
 	{
 		public sealed partial class GetFanSpeed : ISurfaceSerialHubResponseCommand<Fan, GetFanSpeed, GetFanSpeed.Response>, ISurfaceSerialHubCommandWithInstanceId
 		{
-			static byte ISurfaceSerialHubCommand.CommandId => 1;
+			public static byte CommandId => 1;
 			private GetFanSpeed() { }
 		}
 
 		public sealed partial class GetFanCount : ISurfaceSerialHubResponseCommand<Fan, GetFanCount, GetFanCount.Response>, ISurfaceSerialHubCommandWithoutInstanceId
 		{
-			static byte ISurfaceSerialHubCommand.CommandId => 3;
+			public static byte CommandId => 3;
 			private GetFanCount() { }
 		}
 	}

@@ -8,25 +8,25 @@ public static partial class TargetCategories
 	{
 		public sealed partial class GetBatteryDeviceStatus : ISurfaceSerialHubResponseCommand<Battery, GetBatteryDeviceStatus, GetBatteryDeviceStatus.Response>, ISurfaceSerialHubCommandWithoutInstanceId
 		{
-			static byte ISurfaceSerialHubCommand.CommandId => 1;
+			public static byte CommandId => 1;
 			private GetBatteryDeviceStatus() { }
 		}
 
 		public sealed partial class GetBatteryInformation : ISurfaceSerialHubResponseCommand<Battery, GetBatteryInformation, GetBatteryInformation.Response>, ISurfaceSerialHubCommandWithoutInstanceId
 		{
-			static byte ISurfaceSerialHubCommand.CommandId => 2;
+			public static byte CommandId => 2;
 			private GetBatteryInformation() { }
 		}
 
 		public sealed partial class GetBatteryStatus : ISurfaceSerialHubResponseCommand<Battery, GetBatteryStatus, GetBatteryStatus.Response>, ISurfaceSerialHubCommandWithoutInstanceId
 		{
-			static byte ISurfaceSerialHubCommand.CommandId => 3;
+			public static byte CommandId => 3;
 			private GetBatteryStatus() { }
 		}
 
 		public sealed partial class IsPsuConnected : ISurfaceSerialHubResponseCommand<Battery, IsPsuConnected, IsPsuConnected.Response>, ISurfaceSerialHubCommandWithoutInstanceId
 		{
-			static byte ISurfaceSerialHubCommand.CommandId => 13;
+			public static byte CommandId => 13;
 			private IsPsuConnected() { }
 		}
 	}

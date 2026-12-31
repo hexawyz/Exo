@@ -26,5 +26,141 @@
 		"category": "fan",
 		"minimumValue": 0,
 		"maximumValue": 5500
+	},
+	// I_RTS 1~10
+	"8f31039a-721d-43bd-bb00-79ea5eeaa2f3": {
+		"nameStringId": "4a44088f-f74a-445e-a7b9-33607c6eeb62",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"bfb136c1-d660-4e22-8482-d50f82bffd28": {
+		"nameStringId": "26652dc7-e1e2-4ff7-b1b9-621741d5fc78",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"a2250cc8-3798-4453-8916-38e07a7a796f": {
+		"nameStringId": "fe1799e1-c861-4049-b1aa-b981538a932e",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"add1b262-b629-40ce-ab6d-7813b9eea28c": {
+		"nameStringId": "fb9d90bd-178d-4d27-bc15-d3be4df37b5d",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"eb3c34b4-26e6-447a-8701-556fe9cc59a6": {
+		"nameStringId": "4572e8ca-e8b7-4e0c-a47e-c64a63066f3e",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"46b7ba40-12f9-45a8-82ca-3eeb90268e1e": {
+		"nameStringId": "0ed5a678-d966-4ae0-9854-1e18e4341d8c",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"dfc87d57-627d-4eca-8fd4-214e72e3cb1b": {
+		"nameStringId": "faa765c1-f801-4c25-ade2-d9aad3f26a8d",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"d8ad82de-1fba-46c9-872c-903d492b43ad": {
+		"nameStringId": "2aa12d02-df55-4485-a3b6-9749bd6b335c",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"0fb017a6-1ed6-44f4-87bf-4c24348d77f9": {
+		"nameStringId": "b61ca986-09d2-448d-bcf1-e8c6e44927a7",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"c02f3888-d0b1-4aea-b8a1-5f6d59f49460": {
+		"nameStringId": "97158e97-e505-4331-b2e1-7ecc43cb00dd",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	// I_RTS_TP
+	"f81332f8-5277-48b0-ba27-fbc8e1ff2342": {
+		"nameStringId": "e88e5d9c-a6e4-48d4-8e1c-270c09e2c7d7",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	// I_RTS_CRIT
+	"df6d6ab5-b3be-4e34-8aa0-befc54dbfb4f": {
+		"nameStringId": "14d3a414-1816-4915-9573-8d6389e46115",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	// I_VTS 1~10
+	"ad9f5516-9cc1-4fbd-81c0-0737da835300": {
+		"nameStringId": "f165a2e1-8343-4972-b0af-8c898ec3beb2",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"7ca77f30-f0c8-434b-b9d7-c3b40a6b4c85": {
+		"nameStringId": "f88b57de-2a29-4272-a53f-5965e1909a18",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"5f0c628c-f19b-4276-bd19-575ce3c02d7e": {
+		"nameStringId": "24bf9d64-6e76-44de-968d-2dd18c0c6b71",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"e37fbd96-ead7-4097-900c-372795b7e80d": {
+		"nameStringId": "9a3d41c7-5444-41f8-968c-b500c2947e98",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"b556a381-bb9b-48b8-85b4-65ccbd03260b": {
+		"nameStringId": "dc9802cb-3bcb-4bab-b21f-e9f4015ec823",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"a7fae276-23ce-47f9-b081-d6a0fde5a4ec": {
+		"nameStringId": "46bd5fac-b599-42d3-a5f1-b4068a436406",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"0aea7de8-ecf2-471a-91e9-7193b8fc7463": {
+		"nameStringId": "cfef5a94-820f-41a9-82e6-0a092b703547",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"430ef9b6-8b4e-46a5-b756-781d455b5c1e": {
+		"nameStringId": "b131dd65-f2b3-4543-a97a-fbefde44ada8",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"29a4c4f3-f994-4f18-a18a-126f7f95738d": {
+		"nameStringId": "e1319c79-bf4e-4ae9-90b4-7ee1f109fdff",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
+	},
+	"25ad0bdc-731e-40c1-834c-15c52fcbbde3": {
+		"nameStringId": "d69cf7bc-95c0-4489-ac35-40f756df759c",
+		"category": "temperature",
+		"minimumValue": 0,
+		"maximumValue": 100
 	}
 }

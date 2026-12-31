@@ -110,6 +110,12 @@ internal static partial class LoggerExtensions
 	[LoggerMessage(Level = LogLevel.Error, Message = "Grouped query execution error.")]
 	public static partial void SensorServiceGroupedQueryError(this ILogger logger, Exception ex);
 
+	[LoggerMessage(Level = LogLevel.Error, Message = "A null sensor IDs was provided for device {DeviceId:B} ({DeviceFriendlyName})")]
+	public static partial void SensorServiceNullSensorIdError(this ILogger logger, Guid deviceId, string deviceFriendlyName);
+
+	[LoggerMessage(Level = LogLevel.Error, Message = "Duplicate sensor IDs were provided for device {DeviceId:B} ({DeviceFriendlyName}): {SensorId}.")]
+	public static partial void SensorServiceDuplicateSensorIdError(this ILogger logger, Guid deviceId, string deviceFriendlyName, Guid sensorId);
+
 	[LoggerMessage(Level = LogLevel.Error, Message = "Error while processing arrival of monitor device {DeviceId}.")]
 	public static partial void MonitorServiceDeviceArrivalError(this ILogger logger, Guid deviceId, Exception ex);
 
