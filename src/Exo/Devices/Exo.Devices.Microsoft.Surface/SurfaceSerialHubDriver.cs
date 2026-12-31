@@ -177,7 +177,7 @@ public partial class SurfaceSerialHubDriver :
 		byte token;
 		try
 		{
-			token = await _transport.RegisterEvent(SurfaceSerialHubCategory.BAT, SlotId, cancellationToken).ConfigureAwait(false);
+			token = await _transport.RegisterEvent(SurfaceSerialHubTargetCategory.Battery, SlotId, cancellationToken).ConfigureAwait(false);
 		}
 		catch (OperationCanceledException)
 		{
@@ -194,7 +194,7 @@ public partial class SurfaceSerialHubDriver :
 				SurfaceSerialHubNotificationResult notification;
 				try
 				{
-					notification = await _transport.ReadPendingEvent(SurfaceSerialHubCategory.BAT, SlotId, token, cancellationToken).ConfigureAwait(false);
+					notification = await _transport.ReadPendingEvent(SurfaceSerialHubTargetCategory.Battery, SlotId, token, cancellationToken).ConfigureAwait(false);
 					if (retryDelay != 0) retryDelay = 0;
 				}
 				catch
@@ -259,7 +259,7 @@ public partial class SurfaceSerialHubDriver :
 			// From my tests, the driver seems to properly reset when disconnected, but we can never be too sure.
 			using (var cts = new CancellationTokenSource(500))
 			{
-				await _transport.UnregisterEvent(SurfaceSerialHubCategory.BAT, SlotId, token, cts.Token).ConfigureAwait(false);
+				await _transport.UnregisterEvent(SurfaceSerialHubTargetCategory.Battery, SlotId, token, cts.Token).ConfigureAwait(false);
 			}
 		}
 	}
@@ -285,7 +285,7 @@ public partial class SurfaceSerialHubDriver :
 		for (int i = 0; i < fanCount; i++)
 		{
 			var buffer = buffers.AsSpan(BufferLength * i, BufferLength);
-			MemoryMarshal.Write(buffer, new SurfaceSerialHubRequestHeader(SurfaceSerialHubCategory.FAN, 1, (byte)(i + 1), true, 1, 0));
+			MemoryMarshal.Write(buffer, new SurfaceSerialHubRequestHeader(SurfaceSerialHubTargetCategory.Fan, 1, (byte)(i + 1), true, 1, 0));
 		}
 		return buffers;
 	}
