@@ -1,10 +1,5 @@
-using System;
 using System.ComponentModel;
-using System.IO;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 
 namespace DeviceTools.HumanInterfaceDevices;

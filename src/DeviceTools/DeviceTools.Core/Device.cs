@@ -1,12 +1,8 @@
-using Microsoft.Win32.SafeHandles;
-using System;
 using System.Buffers;
-using System.Collections.Generic;
 using System.ComponentModel;
-using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace DeviceTools;
 

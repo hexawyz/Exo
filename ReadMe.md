@@ -3,28 +3,31 @@
 
 # [Exo](https://exo-app.io)
 
-Exo is the exoskeleton for your Windows computer and its connected devices.
+Exo is the exoskeleton for your Windows computer and where you will find all your devices.
 
 ![Screenshot of Exo UI](https://exo-app.io/images/Screenshot-Exo-Home.png)
 
-It allows controlling or monitoring Mouses, Keyboards, Monitors, AIO, RGB lighting, etc.
+Exo allows controlling or monitoring Mouses, Keyboards, Monitors, Fans, Sensors, AIO, RGB lighting, etc.
 
-The project was started out of spite for all the client-side "drivers" for devices, that consume unimaginable amounts of RAM and CPU.
-As such, the goal of Exo is to replace all of these tools in a single service that will be more stable, consume a relatively small memory footprint, with a low CPU overhead.
+The project was started out of spite for all the client-side "drivers" for devices, often consuming unimaginable amounts of RAM and CPU.
+The goal of Exo is, as such, to replace all of these tools in a single service that will be more stable, consume a relatively small memory footprint, with a low CPU overhead.
 
-To support this vision, Exo is designed to be as modular as possible, and device support is provided through dynamically-loaded plugins that you can add or remove as you need.
+To support this vision, Exo is designed to be as modular as possible, and device support is provided through dynamically-loaded plugins that can be added or removed as needed.
 To be as light **and** reliable as possible, Exo is implemented as a background service, that will start early enough during the boot process to restore settings before user logon.
-You will not be held back by a heavy Electron-based or CEF-based UI, as the native user interface is purely on-demand.
+There will be no heavy Electron-based or CEF-based UI holding you back. The main UI is loaded purely on demand and built on top of WinUI3, AOT-compiled, to give you the expected modern look in the most performant way possible.
 
-⚠️ The project is still in active development, and features are added one by one. However, many features are already in a perfectly usable state, depending on your needs.
+⚠️ While the project is quite stable (I have been daily driving this for more than two years without any major problems 🙂), the project remain in development.
+Some features that I want to implement may still be missing due to lack of time, and of course, many devices may either not be supported or not enabled.
 You can check the list of (known) supported devices at https://exo-app.io/devices.html.
 All the devices listed will have some or all of their hardware features exposed by Exo in some form or another.
+I encourage you strongly to give it a try and contribute a few drivers for the devices you care about. Exo will take care of the rest.
 
-ℹ️ In order to avoid communicating with a device that is incompatible, the code of the various device plugins will generally have an explicit list of each supported device.
-This means that some of your devices will not be recognized by Exo although they maybe already be supported internally.
-If this is the case, adding support for your device may be relatively be easy. It will only need to be tested on your side.
+ℹ️ In order to avoid communicating with a device that is incompatible, most device plugins explicit encode the list of supported device in the code.
+While this means that some of your devices that could already be supported won't show up, it is very easy to change in the code.
+If you believe one of your device could already be supported case, adding support for may be relatively be easy, but it will have to be tested on your side to validate that nothing is broken.
 
 💡 If you want to request support for a device, or if you believe one of your devices should already be supported by the code, please make this known by opening an issue.
+Contributions of support for new devices will also be appreciated.
 
 For more details about the UI, go to https://exo-app.io
 
@@ -33,18 +36,29 @@ For more details about the UI, go to https://exo-app.io
 A lot of devices sold today, from mouses to RGB controllers and monitors, often provide features that can't be accessed directly at the OS level.
 This is fine, but those device require drivers and/or applications to provide their useful features to you.
 
-When these apps exist, they are too often presented as bloated and unoptimized client-side applications, sometimes as a large software suite with features you will never need or use.
+When these apps exist, they are too often presented as client-side applications that are at the very minimum bloated, often unoptimized. Too often will you be presented with a large software suite of features you will never need or use, only because you needed one small feature.
 
-Other than being slow and consuming a huge chunk of your RAM for no good reason, those applications are often somewhat unstable and can have undesired behavior such as random updates or invisible crashes.
-Ask yourself if you really need to have 5 unstable chrome processes in the background just to manage your mouse at most a few times in the week.
+Other than being consuming a huge chunk of your RAM for no good reason and slowing down your system, those applications are often somewhat unstable and can have undesired behavior such as random updates or invisible crashes.
+Dou you really need to have 5 unstable chrome processes in the background just to manage your mouse at most a few times in the week?
+I personally don't think so.
 
-As the author of Exo, I believe that it is possible to do a much better job than this on all aspects, and Exo should be the proof of it 😉
-Exo is designed and architected with this in mind, and aims to provide a Windows service that will detect and operate on your device by being mindful of system resources. (Expect between 20 and 40 MB depending on your configuration, and mostly no CPU usage)
+Exo is designed so that you can get the support for all your devices, in the most extensive way possible, where it makes sense, but also in the simplest and least intrusive way possible.
+That is because the goal of Exo is to stay in the background and be invisible to you when you don't actively need any of the features.
+Exo won't make suspicious HTTP requests in the background, won't run chunks of code when you didn't request anything and nothing happened, won't disturb you begging for updates, won't* crash on you, won't write logs to disk every second, won't hog your RAM for a single device, and won't hog your CPU.
+Exo will strive to do exactly nothing. Of course, responding to device events or supporting the UI will consume more CPU, but I challenge you to find a significant impact compared to the equivalent software you would need to run.
+On the right configuration, Exo could save you 1~2% CPU.
+
+Exo is designed and architected exactly with these goals in mind, and aims to provide a Windows service that will detect and operate on your device by being mindful of system resources.
+In terms of memory usage, you can expect about 15MB to 40MB of active physical memory, sometimes way less over long periods of time. This while being connected to and tracking multiple heterogeneous devices in the background.
+It goes without saying that, even if or when Exo's memory is not the lowest possible (compared to a supposed solution in C++ or Rust, for example), having **everything** managed within a single process whose resource consumption remains relatively low, is a huge advantage compared to running one costly process per device.
+Furthermore, the choice of C# makes adding a driver for your own device very easy, at least the easiest it can be.
 
 Current focus is on exposing passive hardware features, which is basically CPU free after the service has been initialized.
 Every software-based feature that we add will be 100% optional, as you should be able to *decide* how your CPU resources are spent.
 One example of software-based feature that is present (and optional) today is software cooling curves.
 Unless your device doesn't support an automatic cooling mode or a hardware cooling curve, Exo will need to spend 0% of CPU to update the cooling power of the device.
+
+*Won't crash: That of course, cannot be an absolute promise, but having battle-tested Exo for years now, it is very stable. Of course, a few bugs certainly remain but not of that kind.
 
 # Supported features
 
@@ -120,6 +134,7 @@ NB: Support of a device does not mean that all of its features will be exposed i
 		* Lightspeed Receiver
 		* G Pro X Superlight
 		* MX Keys Mac
+		* MX Keys Mac S
 		* MX Keys Mac Mini
 	* ⚠️ There is limited to no support for mouses in host mode. Reading onboard profiles is supported, but only dpi settings are used at the moment.
 * Razer
@@ -138,6 +153,12 @@ NB: Support of a device does not mean that all of its features will be exposed i
 	* WIP: Should at term be able to expose the I2C interface to control connected monitors, however the IGCL library support is currently very poor and doesn't work on many not-too-old configurations.
 	* Monitor control via the I2C fallback (for when the IGCL library is unavailable, which is very frequent)
     * CPU: Temperature sensors.
+* Microsoft
+	* Surface Laptop Studio 1 and 2:
+		* Fan sensors
+		* Temperature sensors
+		* Battery level and notifications
+	* Others Surface Devices: Untested, therefore not enabled, but they can be
 * Gigabyte
 	* Z490 VISION D and other similar motherboards:
 		* IT5702 RGB controller: RGB lighting
@@ -156,6 +177,7 @@ NB: Support of a device does not mean that all of its features will be exposed i
 	* Kraken Z devices: Displaying custom images, Screen brightness, Cooling control, Sensors for Liquid temperature, Pump speed and Fan speed, RGB lighting accessories.
 * Other
 	* Generic monitor support (Requires a GPU driver for the GPU the monitor is connected to; May require the UI helper to be started if the GPU driver cannot directly provide I2C support)
+	* Laptop integrated panel support (WMI Brightness)
 
 # Planned Features
 
@@ -242,7 +264,7 @@ Depending on the situation it might be better to grab a release directly from a 
 
 ## Prerequisites
 
-* Visual Studio 2022 (Version Supporting .NET 9.0 at least) with the following workloads:
+* Visual Studio 2026 (Version Supporting .NET 1.0 at least) with the following workloads:
 	* ASP.NET development
 	* C++ Desktop development (This is only needed for a tiny bit of code that is sadly unavoidable)
 	* .NET Desktop development
@@ -250,7 +272,8 @@ Depending on the situation it might be better to grab a release directly from a 
 
 ## Within Visual Studio
 
-From within Visual Studio, you can start `Exo.Service` to run the service, `Exo.Overlay` for the overlay UI, and `Exo.Settings.UI` for the Settings UI.
+From within Visual Studio, there are different pre-defined launch configurations for combinations. If you want to test the service alone, you can start up `Exo.Service`.
+Nowadays, it is however advised to start Visual Studio in administrator mode, as most devices will be inacessible otherwise. The service will still start, however, so it's up to you and your use-case.
 
 ## Generating a publish release
 
@@ -271,19 +294,200 @@ Exo is written entirely in C# (with the exception of a small unavoidable C++ hel
 
 The product is currently split in three executables:
 
-* Exo.Service:
+* `Exo.Service`:
   This executable is runnable as a Windows service or regular console application (useful for debugging).
   It centralizes the management of all devices and implements all the features.
-* Exo.Overlay:
+* `Exo.Overlay`:
   A user-facing application that will display overlay notifications, and provide means of interacting with the service, such as starting the settings UI.
   It displays a custom menu that will in the future, run command that are programmed by the user (you!) within the service.
   ⚠️ This application also provides the monitor control proxy that will be used as a fallback for kernel GPU drivers that don't expose their I2C. This can only work when the application is started.
-* Exo.Settings.UI:
+* `Exo.Settings.UI`:
   A modern WinUI 3 user interface that will communicate with the service and provide graphical view and controls over all the discovered and supported devices.
 
 Splitting the application this way allows to further preserve system resources, as running a settings UI should not be necessary 100% of the time.
 
 As a general principle, the service communicates with the user interfaces through named pipes, using a custom protocol that is light on resources.
+
+## DeviceTools
+
+`DeviceTools` is the hard and trusted backbone on which literally in `Exo` is built. Call it the framework, if you want.
+It provides everything you will ever need to enumerate devices and communicate with them. Or if it doesn't, we will add it.
+
+### DeviceQuery
+
+The most commonly used piece of code across all of Exo, is certainly the [DeviceQuery](src/DeviceTools/DeviceTools.Core/DeviceQuery.cs).
+With a single line of code, you can find one device in the system, with complex queries built trough strongly typed code.
+
+For example:
+
+````csharp
+// Find devices matching Microsoft Surface Aggregator Module
+var devices = await DeviceQuery.FindAllAsync
+(
+	DeviceObjectKind.Device,
+	Properties.System.Devices.ClassGuid == DeviceClassGuids.System & Properties.System.Devices.BiosDeviceName == @"\_SB.WSID",
+	cancellationToken
+);
+
+// Find all HID devices
+var devices = await DeviceQuery.FindAllAsync
+(
+	DeviceObjectKind.DeviceInterface,
+	Properties.System.Devices.InterfaceClassGuid == DeviceInterfaceClassGuids.Hid,
+	cancellationToken
+);
+````
+
+`DeviceQuery` exposes a few different access methods depending on your needs:
+
+* `FindAllAsync`: Find all objects matching a given filter. (Returns all at once)
+* `EnumerateAllAsync`: Enumerates all objects matching a filter. (Returns one at a time, as available)
+* `WatchAllAsync`: Watches for all object arrival and removals, matching a filter. (Returns one change at a time, as available)
+* `GetObjectPropertiesAsync`: Get properties of a single object, by Id.
+* `GetObjectPropertyAsync`: Get a single property of a single object, by Id.
+* `GetLocalizedObjectPropertyAsync`: Get a single property of a single object, localized if applicable, by Id. (Localization is object and property-dependent)
+
+All known properties are mapped through [Properties](src/DeviceTools/DeviceTools.Core/Properties.cs).
+
+The API of DeviceQuery is very similar to `Windows.Devices.Enumeration`, being based on what I believe to be the same core engine. The way it is surfaced, however, remains different, and Exo's `DeviceQuery` should prove more performant with a smaller footprint.
+You can nonetheless find the documentation of most properties there: https://learn.microsoft.com/bg-bg/windows/win32/properties/props.
+Some properties are not documented *or* do not expose a canonical name, but Exo can still map them.
+In case some properties, documented or not, are missing, they can easily be added to the list in CSV format here: [properties](src/DeviceTools/DeviceTools.Core/properties.csv).
+While undoubtedly far from exhaustive, the list currently cover all the needs, but improving it is always welcome.
+
+### Device
+
+A small helper, but indispensable nonetheless. Have you ever dreamt of being able to open a device? With `Device.CreateHandle`, this becomes possible!
+
+Ok, just kidding. Opening a device is just the same as opening a file, you can use `SafeFileHandle` directly, for example through `File.OpenHandle`. Or… can you?!
+
+As you will soon discover, those pesky built-in methods have a certain built-in limitation.
+And, as you will also discover, some devices cannot be opened for anything. Which, is, well… annoying, right.
+
+Except, what if I told you that, yes, you in fact can, open devices *for* nothing? Except, not with those pesky .NET builtins.
+That's where `Device.CreateHandle` comes to rescue you. And I hope you appreciate the favor.
+
+The last thing you need to discover is that, if you don't need to read or write to a device, you can just open it for nothing.
+And when you can't open it for reading or writing anyway, it will just work. Yes, it is that dumb, but it is also great.
+We surprisingly often _do_ _not_ _need_ to read or write to a device. Not in the file sense, at least.
+
+NB: If you look at the code for `Device`, you will notice a few other methods, remnants from a past before `DeviceQuery`.
+Do not use those methods. I am always a bit unsure about removing them as part of me believe they could still be of use, but, they are probably up for removal.
+
+### DeviceStream
+
+This is another workhorse of Exo. Almost all devices are accessed through kernel `HANDLE`s, regardless of how they are used later on.
+`DeviceStream` is built on top of `FileStream` because all device `HANDLE` are file `HANDLE`s.
+
+And what `DeviceStream` brings to the table is quite simple:
+
+* `IoControl`
+* `IoControlAsync`
+
+Those two methods are the basic thing you need to work with drivers. And, most people seem to ignore it to this day, but calling drivers asynchronously is something very real that you definitely can do, just like any other file operation.
+`DeviceTools` just does that for you. For almost free. Built on the nasty internals of `FileStream`, it exposes you a slick interface to connect to and communicate with any device.
+
+Granted, is it really much of a stream anymore? Probably not. But `FileStream` remains the correct class to deal with file `HANDLE`, so here we are.
+
+PROTIP: `DeviceStream` pairs **really** well with `Device.OpenHandle`. If anybody ask, you didn't hear this from me.
+
+### HidDeviceStream
+
+Built on top of `DeviceStream`, this supports everything you might want that `DeviceStream` could not provide you with. That is, if what you want is to communicate with HID devices.
+Granted, we won't check that what you are trying to open is actually a HID device. Frankly, we couldn't care less. You can destroy the world is you want, the world is your computer, not mine.
+
+Well, guess what… Remember our friend `IoControlAsync`?
+Thanks to that, or maybe, because of that, `HidDeviceStream` brings you all the goodies:
+
+* `GetManufacturerNameAsync`
+* `GetProductNameAsync`
+* `GetSerialNumberAsync`
+* `GetStringAsync`
+* `GetDeviceIdAsync`
+* `GetCollectionDescriptorAsync`
+* `SendFeatureReportAsync`
+* `ReceiveFeatureReportAsync`
+* `ReceiveInputReportAsync`
+
+Your very expert eye may have noticed the lack of a `SentOutputReportAsync` method.
+And guess, what, that absence is for a reason?
+
+Remember what I said about not using device files as real files? I lied.
+HID devices really *are* mapped as real files, or at least somewhat. You can just read HID input reports by reading from a file, and output feature reports by writing.
+That is, of course, if you opened the device for the operation you need. That may probably come as a surprise to you, but, if you opened the device for nothing, you can do, well… not nothing, but… not… that.
+The thing is, there is a very suble difference between asking for directly reading a report versus reading input reports buffered through the stream. It is quite of a boring topic, but just know to lookup that if you need.
+And because for writing, there is no difference, there goes your `SentOutputReportAsync`. Just write to the damned stream like a normal person, okay.
+
+All that is very nice an well, but what about those feature report functions?
+Well first thing first, you didn't actually believe that because a just method has `Send` in its name and actually writes things to the device, it is a method to write something to a device?
+And that just because a method has `Receive` in its name and actually actively asks the device for data that will be read, it is a read method?
+Oh, how so naïve you are. Those are not I/O methods. Oh, well, they are, but they are not Read/Write methods.
+Feature reports do not participate in standard file things. There is no buffering. It is very direct. Best we can do is offer you the `async`.
+But because these are not strictly I/O, you can just use them however you want, even if your `HidDeviceStream` was, in fact, opened for nothing.
+
+And what about all those other methods? Well, they are the same. Some may do something to the device (no, not _that_), but they just read some data for you.
+
+And the best goodie of all? `GetCollectionDescriptorAsync`. This one gives you actuall HID collection data in a format that is actually meaningfully exploitable for the things you _will_ care about, unlike the terribly unhelpful things that the Window public APIs offers you.
+But, don't be mistaken, this is _still_ data that has been parsed, processed by Windows. The HID descriptors _have been_ and **will be** split into those sometimes, as lovely as they may be, annoying HID collections.
+But through `HidCollectionDescriptor`, what you get, is the most down-to-earth, exploitable information. Do you need the size of a specific report ID? We will just give it to you, nothing asked in return, like a mad man. .
+
+So, do you now understand the infinite marvels of `HidDeviceStream`?
+
+### HidFullDuplexStream
+
+Remember when I daid that `HidDeviceStream` was everything you might want? Well, I lied, of course, again. But this is the last time, I promise.
+
+It turns out that, a little undocumented and not well-known fact of `HANDLE`s on HID devices — either that, or I may have forgotten because it has been a long time — that those `HANDLE`s have a very annoying little behavior.
+What could it be, you ask?
+
+Well, if the name above did not give you a hint… In the rare, or maybe not-so-rare — who knows — event where you would want to actually read or write to an HID device, you may soon notice that doing so at the same time is literally impossible.
+What?! Surely you are jokinkg? Are you probably thinking as you are reading that. Alas, I assure you, joking, I am not.
+It may come as a suprise to most, and I assume the main reason for this being that `async` is mostly a C# thing, originally, but while you *can* read and write to a HID device through a `SafeFileHandle`, those two operations will happen one after another. That, and only that.
+Surely, that cannot be such of a problem, may you think. But it is. See, many device protocols communicate through mostly asynchronous messages.
+In order to catch asycnrhonous messages such as unpredictable notifications or responses to your requests, you might want to run a read loop like any decent, non-monstruous, human being would.
+But wouldn't you soon stumble on a little problem? Well, see, your read loop is very nice, but it almost never receives any message. Even when you, as a very well-manered human being, took care to send messages to the device, eliciting a response from it.
+Ah. Yes. To read, you need to write, but to write, you need to not read.
+Well. That. Was is really annoying, right? Certainly as annoying as you are, reading all of this.
+
+What a stroke of luck! I just happen to have a solution to offer you. And it is almost free.
+Would you maybe know what is better than **one** `HidDeviceStream`? Why, of course, it is **two** `HidDeviceStream`!
+For the price of just one `Stream`, get the power of two. Who told you that you could only open a device once?
+Certainly not me. In fact, you could open your device a million times, for all I care. Windows, however, probably cares.
+Anyway, yes, the solution is simply that dumb. You might think that it is stupid. You might think that it is weird.
+It is not. And it works.
+Just use it.
+
+Of course, it may come times where you won't need the amazing powers of the great `HidDeviceStream`. Then, just don't use it. It, really, is that simple.
+You have free will, please make good use of it. (Or at least, we like to pretend that you have free will, but nobody cares that much about you)
+
+But well, what else does `HidDeviceStream` give you?
+Not much, really. Instead of a single stream, you have actually 2 hidden within a bigger one, that is, 3 in total. And yes, I lied. Again. But that's it.
+
+Reads will go though one stream, always the same one.
+Writes will go through one stream, always the same one. The other one.
+
+Is it dirty? Maybe. Who cares. It is still the same one device you loved since the start.
+It'll work out, so don't worry.
+
+### Honorable mentions
+
+Because everyone is great, although some are greater than others, we can not leave without mentioning some of the other goodies that may be of use.
+
+* Bluetooth LE APIs in: [BluetoothLeDevice](src/DeviceTools/DeviceTools.Bluetooth/BluetoothLeDevice.cs) (Somewhat of a rough shape, design could be improved, but goes straight to the point and is functional)
+* Proper EFI Variable Access: [EfiEnvironment](src/DeviceTools/DeviceTools.Firmware/Uefi/EfiEnvironment.cs) (With extra power. Not as underwhelming as the more commonly known APIs)
+* SMBIOS Parser: [SmBios](src/DeviceTools/DeviceTools.Firmware/SmBios.cs) (Unfinished, mapping tables is boring, but the most important ones are exposed)
+* Access ACPI Tables: [Acpi](src/DeviceTools/DeviceTools.Firmware/Acpi.cs) through `GetTables()` (Very basic, no parsing offered. It just works)
+* WinUSB APIs, **async*: [WinUsbDeviceExtensions](src/DeviceTools/DeviceTools.WinUsb/WinUsbDeviceExtensions.cs) (Yes, these are all static extension methods built on `DeviceStream`)
+* Working with Linear11 format: [Linear11](src/DeviceTools/DeviceTools.Numerics/Linear11.cs) (This is unfinished. It works for what is needed.)
+* RawInput: [DeviceTools.RawInput](src/DeviceTools/DeviceTools.RawInput/) (Not even sure that will ever be useful to any one. But one can only hope. Do note that RawInput remains unavoidable if you want to work with the keyboards and mouses for what they actually are. In user, GUI, mode.)
+
+### Lower-level drivers
+
+Those are basically libraries that you could use to work with compatible devices outside of Exo.
+No device discovery service offered. Still buit on top of the other very robust `DeviceTools` APIs, but you're on your own.
+
+* Logitech HID++ devices: [HidPlusPlusDevice](src/DeviceTools/DeviceTools.Logitech.HidPlusPlus/HidPlusPlusDevice.cs) (Pure HID, but will require Administrator on most recent versions of Windows)
+* Microsoft Surface devices: [SurfaceSerialHubTransport](src/DeviceTools/DeviceTools.SurfaceSerialHub/SurfaceSerialHubTransport.cs) (Still based on the official drivers, will require Administrator, of course)
 
 ## Core
 
@@ -317,13 +521,13 @@ This key part of the software is quite complex and may look a bit over-engineere
 
 ### Mandatory and optional components
 
-Exo is built in a way so that many components are optional loaded on-demand. These components are defined within assemblies in the `plugins` directory and loaded on-demand.
+Exo is built in a way so that many components are optional loaded **on-demand**. These components are defined within assemblies in the `plugins` directory and loaded on-demand.
 There is only one component that is strictly mandatory, and that is, as such, not placed in the `plugins` directory. This special component is the root discovery subsystem.
 
 Among assemblies placed in the `plugins` directory, some may declare mandatory components by tying them to the root discovery subsystem.
 Components created in that way will never be unloaded. This is typically the case of all discovery subsystems.
 
-These components are optional in the sense that you *can* remove them from the service. But if the assemblies are present, they will be loaded automatically.
+These components are optional in the sense that you *can* remove them from the service. But if the assemblies are present, they will be loaded automatically when deemed necessary.
 
 ### Discovery subsystems
 
@@ -332,20 +536,48 @@ The discovery subsystems will listen for components using means appropriate for 
 Specifically in the case of devices, they will watch for already connected devices, and device arrivals and removals.
 They will then provide a consolidated view of the device information to the driver factories, so that these can focus only on the features specific to the device they are supporting.
 
-Currently available discovery subsystems are:
+Each discovery subsystem uses a set of attributes to match drivers with discovered devices, generally allowing a factory to match multiple devices.
+Each discovery subsystem also provides a specific set of parameters to be used directly in factory methods, through a Creation Context.
+Factories are discovered by the discovery orchestrator when a new assembly is detected (generally on first launch or after an update). The orchestrator will also take care of invoking the factory method by binding the parameters appropriately.
+
+The list of all currently available discovery subsystems as well as the attributes they use to match devices to drivers, can be found below:
 
 * Root in `Exo.Discovery.Root`, which is in charge of pulling in all the mandatory components.
+	* Available factory parameters: [RootComponentCreationContext](src/Exo/Discovery/Exo.Discovery.Root/RootComponentCreationContext.cs)
+	* Factory unique keys: [RootComponent](src/Exo/Discovery/Exo.Discovery.Root/RootComponentAttribute.cs)
 * HID in `Exo.Discovery.Hid`, which is in charge of instantiating drivers for HID devices.
+	* Available factory parameters: [HidDriverCreationContext](src/Exo/Discovery/Exo.Discovery.Hid/HidDriverCreationContext.cs)
+	* Device matching keys by priority:
+		1. [ProductVersion](src/Exo/Core/Exo.Core/ProductVersionAttribute.cs)
+		2. [ProductId](src/Exo/Core/Exo.Core/ProductIdAttribute.cs)
+		3. [VendorId](src/Exo/Core/Exo.Core/VendorIdAttribute.cs)
 * PCI in `Exo.Discovery.Pci`, which is in charge of instantiating drivers for PCI devices. (NB: currently only supports GPUs)
-* SMBIOS in `Exo.Discovery.SmBios`, which is in charge of instantiating drivers for devices detected through the SMBIOS tables. (NB: currently only support RAM devices)
+	* Available factory parameters: [PciDriverCreationContext](src/Exo/Discovery/Exo.Discovery.Pci/PciDriverCreationContext.cs)
+	* Device matching keys by priority:
+		1. [ProductVersion](src/Exo/Core/Exo.Core/ProductVersionAttribute.cs)
+		2. [ProductId](src/Exo/Core/Exo.Core/ProductIdAttribute.cs)
+		3. [VendorId](src/Exo/Core/Exo.Core/VendorIdAttribute.cs)
+* SMBIOS in `Exo.Discovery.SmBios`, which is in charge of instantiating drivers for devices detected through the SMBIOS tables:
+	* `SystemManagementBiosRamDiscoverySubsystem`: RAM Modules (Identified by Manufacturer and Part #)
+		* Available factory parameters: [RamModuleDriverCreationContext](src/Exo/Discovery/Exo.Discovery.SmBios/RamModuleDriverCreationContext.cs)
+		* Device matching keys: [RamModuleId](src/Exo/Core/Exo.Core/RamModuleIdAttribute.cs)
+	* `SystemManagementBiosMotherboardDiscoverySubsystem`: Motherboards (Identified by Manufacturer and Product, should generally be enough to flag actual motherboards)
+		* Available factory parameters: [MotherboardDriverCreationContext](src/Exo/Discovery/Exo.Discovery.SmBios/MotherboardDriverCreationContext.cs)
+		* Device matching keys by priority:
+			1. [ProductName](src/Exo/Core/Exo.Core/ProductNameAttribute.cs)
+			2. [ManufacturerName](src/Exo/Core/Exo.Core/ManufacturerNameAttribute.cs)
 * Monitor in `Exo.Discovery.Monitor`, which is in charge of instantiating drivers for monitor devices.
+	* Available factory parameters: [MonitorDriverCreationContext](src/Exo/Discovery/Exo.Discovery.Monitor/MonitorDriverCreationContext.cs)
+	* Device matching keys by priority:
+		1. [MonitorId](src/Exo/Core/Exo.Core/MonitorIdAttribute.cs)
+		2. [PnpVendorId](src/Exo/Core/Exo.Core/PnpVendorIdAttribute.cs)
+		3. [DeviceInterfaceClass](src/Exo/Core/Exo.Core/DeviceInterfaceClassAttribute.cs)<[DeviceInterfaceClass](src/Exo/Core/Exo.Core/DeviceInterfaceClass.cs).Monitor> (Fallback driver)
 * DNS-SD in `Exo.Discovery.DnsSd`, which is in charge of instantiating drivers for IP devices (services) discovered through DNS Service Discovery (also called mDNS or Bonjour).
+	* Available factory parameters: [DnsSdDriverCreationContext](src/Exo/Discovery/Exo.Discovery.DnsSd/DnsSdDriverCreationContext.cs)
+	* Device matching keys: [DnsSdServiceType](src/Exo/Discovery/Exo.Discovery.DnsSd/DnsSdServiceTypeAttribute.cs)
 
 NB: Except for the root discovery subsystem, which is used to pull all the other ones, all discovery subsystems are themselves implemented as discoverable components.
 This means that adding a discovery subsystem into the mix is very easy.
-
-Each discovery subsystem provides a set of parameters available to factory methods.
-Those parameters are defined as public properties of their Component/Driver creation context.
 
 ## Drivers
 
@@ -359,9 +591,11 @@ In addition to this, discovery subsystems will use custom attributes to match de
 While those attributes are subsystem-dependent, the principle should be relatively easy to understand using a code example of a factory method declaration for a HID device:
 
 ````csharp
+// This factory is attached to the HID discovery subsystem
 [DiscoverySubsystem<HidDiscoverySubsystem>]
 [DeviceInterfaceClass(DeviceInterfaceClass.Hid)]
-[ProductId(VendorIdSource.Usb, IteVendorId, 0x5702)]
+// This factory handles devices matching USB VID 048D & PID 5702
+[ProductId(VendorIdSource.Usb, 0x048D, 0x5702)]
 public static async ValueTask<DriverCreationResult<SystemDevicePath>?> CreateAsync
 (
 	ImmutableArray<SystemDevicePath> keys,
@@ -379,6 +613,14 @@ You can take a look at any of the drivers to get more specific examples of how t
 ⚠️ What we call Driver in Exo is analogous to what a Driver is in kernel terms, except that Exo is run from user mode.
 A driver in exo **can** rely on a kernel driver (generally provided by the manufacturer), but the goal is to avoid this as much as possible, when it is reasonable to do so.
 Obviously, GPU support will always go through official drivers and manufacturer APIs.
+
+Example of drivers:
+	* Basic driver example in form of the Generic Monitor driver: [GenericMonitorDriver](src/Exo/Devices/Exo.Devices.Monitors/GenericMonitorDriver.cs)
+	* Supporting a relatively old HID mouse through different (official) kernel drivers: [RazerDeathAdder35GDeviceDriver](src/Exo/Devices/Exo.Devices.Razer.Legacy/RazerDeathAdder35GDeviceDriver.cs)
+	* Relying on an official kernel driver, Surface system driver: [SurfaceSerialHubDriver](src/Exo/Devices/Exo.Devices.Microsoft.Surface/SurfaceSerialHubDriver.cs)
+	* Complex, feature-packed, HID and WinUSB based driver (reuires official INF), NZXT Kraken driver: [KrakenDriver](src/Exo/Devices/Exo.Devices.Nzxt.Kraken/KrakenDriver.cs)
+	* Basic USB HID driver, Gigabyte Fusion 2.0 LED driver: [RgbFusionIT5702Driver](src/Exo/Devices/Exo.Devices.Gigabyte/RgbFusionIT5702Driver.cs)
+	* DNS-SD based driver, Elgato Light driver: [ElgatoLightDriver](src/Exo/Devices/Exo.Devices.Elgato.Lights/ElgatoLightDriver.cs)
 
 ### Supported feature categories
 
@@ -514,15 +756,15 @@ For example, a configuration for monitor with the IDs `GSM5BBF`, `GSM5BC0` and `
 
 Exo provides a metadata system to provide non-critical data for devices that will mainly be used within the UI.
 
-The core metadata component is the `Strings` component.
+The core metadata component is the `Strings` component. (Example: [Strings](src/Exo/Devices/Exo.Devices.Nzxt/Strings.json), [Strings](src/Exo/Devices/Exo.Devices.Nzxt.Kraken/Strings.json))
 This component will provide localizable strings everywhere across the application. Those strings will always be referenced through a unique ID in the form of a GUID.
 
 Other metadata components are:
 
-* `LightingEffects`: Provides metadata for lighting effects.
-* `LightingZones`: Provides metadata for lighting zones.
-* `Sensors`: Provides metadata for sensors.
-* `Coolers`: Provides metadata for coolers.
+* `LightingEffects`: Provides metadata for lighting effects. Example: [LightingEffects](src/Exo/Devices/Exo.Devices.Nzxt/LightingEffects.json)
+* `LightingZones`: Provides metadata for lighting zones. Example: [LightingZones](src/Exo/Devices/Exo.Devices.Nzxt/LightingZones.json)
+* `Sensors`: Provides metadata for sensors. Example: [Sensors](src/Exo/Devices/Exo.Devices.Nzxt.Kraken/Sensors.json)
+* `Coolers`: Provides metadata for coolers. Example: [Coolers](src/Exo/Devices/Exo.Devices.Nzxt.Kraken/Coolers.json)
 
 ## GUID as object identifiers
 
