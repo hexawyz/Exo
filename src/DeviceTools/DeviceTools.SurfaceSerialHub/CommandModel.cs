@@ -109,6 +109,12 @@ public interface ISurfaceSerialHubCommand<TCategory, TSelf> : ISurfaceSerialHubC
 {
 }
 
+public interface ISurfaceSerialHubBasicCommand<TCategory, TSelf> : ISurfaceSerialHubCommand<TCategory, TSelf>
+	where TCategory : ISurfaceSerialHubTargetCategory
+	where TSelf : ISurfaceSerialHubCommand<TCategory, TSelf>
+{
+}
+
 public interface ISurfaceSerialHubRequestCommand<TCategory, TSelf, TRequest> : ISurfaceSerialHubCommand<TCategory, TSelf>
 	where TCategory : ISurfaceSerialHubTargetCategory
 	where TSelf : ISurfaceSerialHubRequestCommand<TCategory, TSelf, TRequest>

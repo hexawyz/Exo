@@ -55,15 +55,15 @@ public sealed class SurfaceSerialHubTransport : IDisposable
 	}
 
 	[Obsolete("Use the versions with typed payloads instead.")]
-	public ValueTask<byte[]> SendRequestAsync(SurfaceSerialHubTargetCategory category, byte commandId, CancellationToken cancellationToken)
-		=> SendRequestAsync(category, 1, 0, true, commandId, default, cancellationToken);
+	public ValueTask<byte[]> SendFreeRequestAsync(SurfaceSerialHubTargetCategory category, byte commandId, CancellationToken cancellationToken)
+		=> SendFreeRequestAsync(category, 1, 0, true, commandId, default, cancellationToken);
 
 	[Obsolete("Use the versions with typed payloads instead.")]
-	public ValueTask<byte[]> SendRequestAsync(SurfaceSerialHubTargetCategory category, byte commandId, ReadOnlySpan<byte> payload, CancellationToken cancellationToken)
-		=> SendRequestAsync(category, 1, 0, true, commandId, payload, cancellationToken);
+	public ValueTask<byte[]> SendFreeRequestAsync(SurfaceSerialHubTargetCategory category, byte commandId, ReadOnlySpan<byte> payload, CancellationToken cancellationToken)
+		=> SendFreeRequestAsync(category, 1, 0, true, commandId, payload, cancellationToken);
 
 	[Obsolete("Use the versions with typed payloads instead.")]
-	public ValueTask<byte[]> SendRequestAsync(SurfaceSerialHubTargetCategory category, byte deviceId, byte instanceId, bool isSynchronous, byte commandId, ReadOnlySpan<byte> payload, CancellationToken cancellationToken)
+	public ValueTask<byte[]> SendFreeRequestAsync(SurfaceSerialHubTargetCategory category, byte deviceId, byte instanceId, bool isSynchronous, byte commandId, ReadOnlySpan<byte> payload, CancellationToken cancellationToken)
 	{
 		// TODO: Optimize the allocations. (ArrayPool, etc) This code is hastily written for tests.
 		if (payload.Length >= MaximumPayloadSize) throw new ArgumentException("The request payload exceeds the maximum size.");
@@ -76,6 +76,33 @@ public sealed class SurfaceSerialHubTransport : IDisposable
 			int count = await SendRequestAsync(request, response, cancellationToken).ConfigureAwait(false);
 			return response[..count];
 		}
+	}
+
+	public ValueTask SendRequestAsync(SurfaceSerialHubTargetCategory category, byte commandId, CancellationToken cancellationToken)
+		=> SendRequestAsync(category, 1, 0, true, commandId, cancellationToken);
+
+	public ValueTask SendRequestAsync(SurfaceSerialHubTargetCategory category, byte deviceId, byte instanceId, bool isSynchronous, byte commandId, CancellationToken cancellationToken)
+	{
+		int requestLength = Unsafe.SizeOf<SurfaceSerialHubRequestHeader>();
+		var buffer = ArrayPool<byte>.Shared.Rent(requestLength);
+		MemoryMarshal.Write(buffer, new SurfaceSerialHubRequestHeader(category, deviceId, instanceId, isSynchronous, commandId, 0));
+		return SendFormattedRequestAsync(buffer, cancellationToken);
+	}
+
+	public ValueTask SendRequestAsync<TRequest>(SurfaceSerialHubTargetCategory category, byte commandId, TRequest payload, CancellationToken cancellationToken)
+		where TRequest : unmanaged
+		=> SendRequestAsync(category, 1, 0, true, commandId, payload, cancellationToken);
+
+	public ValueTask SendRequestAsync<TRequest>(SurfaceSerialHubTargetCategory category, byte deviceId, byte instanceId, bool isSynchronous, byte commandId, TRequest payload, CancellationToken cancellationToken)
+		where TRequest : unmanaged
+	{
+		int payloadLength = Unsafe.SizeOf<TRequest>();
+		if ((uint)payloadLength >= MaximumPayloadSize) throw new ArgumentException("The size of TRequest exceeds the maximum.");
+		int requestLength = Unsafe.SizeOf<SurfaceSerialHubRequestHeader>() + payloadLength;
+		var buffer = ArrayPool<byte>.Shared.Rent(requestLength);
+		MemoryMarshal.Write(buffer, new SurfaceSerialHubRequestHeader(category, deviceId, instanceId, isSynchronous, commandId, (ushort)payloadLength));
+		MemoryMarshal.Write(buffer.AsSpan(Unsafe.SizeOf<SurfaceSerialHubRequestHeader>()), payload);
+		return SendFormattedRequestAsync(buffer, cancellationToken);
 	}
 
 	public ValueTask<TResponse> SendRequestAsync<TResponse>(SurfaceSerialHubTargetCategory category, byte commandId, CancellationToken cancellationToken)
@@ -111,6 +138,18 @@ public sealed class SurfaceSerialHubTransport : IDisposable
 		MemoryMarshal.Write(buffer, new SurfaceSerialHubRequestHeader(category, deviceId, instanceId, isSynchronous, commandId, (ushort)payloadLength));
 		MemoryMarshal.Write(buffer.AsSpan(Unsafe.SizeOf<SurfaceSerialHubRequestHeader>()), payload);
 		return SendFormattedRequestAsync<TResponse>(buffer, requestLength, responseLength, cancellationToken);
+	}
+
+	private async ValueTask SendFormattedRequestAsync(byte[] buffer, CancellationToken cancellationToken)
+	{
+		try
+		{
+			await SendRequestAsync(buffer.AsMemory(), default, cancellationToken).ConfigureAwait(false);
+		}
+		finally
+		{
+			ArrayPool<byte>.Shared.Return(buffer);
+		}
 	}
 
 	private async ValueTask<TResponse> SendFormattedRequestAsync<TResponse>(byte[] buffer, int requestLength, int responseLength, CancellationToken cancellationToken)
@@ -237,6 +276,11 @@ public static class SurfaceSerialHubExtensions
 {
 	extension(SurfaceSerialHubTransport transport)
 	{
+		public ValueTask SendRequestAsync<TCategory, TCommand>(CancellationToken cancellationToken)
+			where TCategory : ISurfaceSerialHubTargetCategory
+			where TCommand : ISurfaceSerialHubBasicCommand<TCategory, TCommand>, ISurfaceSerialHubCommandWithoutInstanceId
+			=> transport.SendRequestAsync(TCommand.TargetCategory, 1, 0, TCommand.IsSynchronous, TCommand.CommandId, cancellationToken);
+
 		public ValueTask<TResponse> SendRequestAsync<TCategory, TCommand, TResponse>(CancellationToken cancellationToken)
 			where TCategory : ISurfaceSerialHubTargetCategory
 			where TCommand : ISurfaceSerialHubResponseCommand<TCategory, TCommand, TResponse>, ISurfaceSerialHubCommandWithoutInstanceId
@@ -254,6 +298,24 @@ public static class SurfaceSerialHubExtensions
 			where TCommand : ISurfaceSerialHubResponseCommand<TCategory, TCommand, TResponse>, ISurfaceSerialHubCommandWithInstanceId
 			where TResponse : unmanaged, ISurfaceSerialHubResponseMessage<TCategory, TCommand, TResponse>
 			=> transport.SendRequestAsync<TResponse>(TCommand.TargetCategory, deviceId, instanceId, TCommand.IsSynchronous, TCommand.CommandId, cancellationToken);
+
+		public ValueTask SendRequestAsync<TCategory, TCommand, TRequest>(TRequest request, CancellationToken cancellationToken)
+			where TCategory : ISurfaceSerialHubTargetCategory
+			where TCommand : ISurfaceSerialHubRequestCommand<TCategory, TCommand, TRequest>, ISurfaceSerialHubCommandWithoutInstanceId
+			where TRequest : unmanaged, ISurfaceSerialHubRequestMessage<TCategory, TCommand, TRequest>
+			=> transport.SendRequestAsync(TCommand.TargetCategory, 1, 0, TCommand.IsSynchronous, TCommand.CommandId, request, cancellationToken);
+
+		public ValueTask SendRequestAsync<TCategory, TCommand, TRequest>(byte deviceId, TRequest request, CancellationToken cancellationToken)
+			where TCategory : ISurfaceSerialHubTargetCategory
+			where TCommand : ISurfaceSerialHubRequestCommand<TCategory, TCommand, TRequest>, ISurfaceSerialHubCommandWithoutInstanceId
+			where TRequest : unmanaged, ISurfaceSerialHubRequestMessage<TCategory, TCommand, TRequest>
+			=> transport.SendRequestAsync(TCommand.TargetCategory, deviceId, 0, TCommand.IsSynchronous, TCommand.CommandId, request, cancellationToken);
+
+		public ValueTask SendRequestAsync<TCategory, TCommand, TRequest>(byte deviceId, byte instanceId, TRequest request, CancellationToken cancellationToken)
+			where TCategory : ISurfaceSerialHubTargetCategory
+			where TCommand : ISurfaceSerialHubRequestCommand<TCategory, TCommand, TRequest>, ISurfaceSerialHubCommandWithInstanceId
+			where TRequest : unmanaged, ISurfaceSerialHubRequestMessage<TCategory, TCommand, TRequest>
+			=> transport.SendRequestAsync(TCommand.TargetCategory, deviceId, instanceId, TCommand.IsSynchronous, TCommand.CommandId, request, cancellationToken);
 
 		public ValueTask<TResponse> SendRequestAsync<TCategory, TCommand, TRequest, TResponse>(TRequest request, CancellationToken cancellationToken)
 			where TCategory : ISurfaceSerialHubTargetCategory

@@ -23,4 +23,9 @@ public static partial class TargetCategories
 	{
 		static SurfaceSerialHubTargetCategory ISurfaceSerialHubTargetCategory.TargetCategory => SurfaceSerialHubTargetCategory.Fan;
 	}
+
+	public partial interface Microcontroller : ISurfaceSerialHubTargetCategory
+	{
+		static SurfaceSerialHubTargetCategory ISurfaceSerialHubTargetCategory.TargetCategory => SurfaceSerialHubTargetCategory.Microcontroller;
+	}
 }
