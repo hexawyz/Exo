@@ -39,6 +39,7 @@ internal sealed class PollingScheduler : IAsyncDisposable
 				while (current is not null)
 				{
 					current.Dispose();
+					current = current._next;
 				}
 				Volatile.Write(ref _head, null);
 			}
