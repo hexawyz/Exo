@@ -213,7 +213,7 @@ public static class DeviceInterfaceClassGuids
 	}
 
 	/// <summary>Exposes well-know guids for Bluetooth specific services.</summary>
-	public static class BluetoothGattServiceClasses
+	public static class BluetoothServiceClasses
 	{
 		// Commented lines below are indicated as "Profile" only in the Assigned Numbers document.
 
