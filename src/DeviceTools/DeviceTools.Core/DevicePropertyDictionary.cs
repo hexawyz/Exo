@@ -1,10 +1,23 @@
 using System.Collections;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 
 namespace DeviceTools;
 
+[DebuggerDisplay("Count = {Count}")]
+[DebuggerTypeProxy(typeof(DebugView))]
 public readonly struct DevicePropertyDictionary : IReadOnlyDictionary<PropertyKey, object?>, IDictionary<PropertyKey, object?>
 {
+	private sealed class DebugView
+	{
+		private Dictionary<PropertyKey, object?> Properties { get; }
+
+		public DebugView(DevicePropertyDictionary properties) => Properties = properties.Properties;
+
+		[DebuggerBrowsable(DebuggerBrowsableState.RootHidden)]
+		public KeyValuePair<PropertyKey, object?>[] Items => [.. Properties];
+	}
+
 	private Dictionary<PropertyKey, object?> Properties { get; }
 
 	internal DevicePropertyDictionary(Dictionary<PropertyKey, object?> properties)
@@ -55,23 +68,23 @@ public readonly struct DevicePropertyDictionary : IReadOnlyDictionary<PropertyKe
 	}
 
 	// This does not play nice with nullable stuff :(
-//#if NETSTANDARD
-//	public bool TryGetValue<T>(Property<T> property, out T? value)
-//#else
-//	public bool TryGetValue<T>(Property<T> property, [NotNullWhen(true)] out T? value)
-//#endif
-//	{
-//		if (Properties.TryGetValue(property.Key, out var obj) && obj is T v)
-//		{
-//			value = v;
-//			return true;
-//		}
-//		else
-//		{
-//			value = default;
-//			return false;
-//		}
-//	}
+	//#if NETSTANDARD
+	//	public bool TryGetValue<T>(Property<T> property, out T? value)
+	//#else
+	//	public bool TryGetValue<T>(Property<T> property, [NotNullWhen(true)] out T? value)
+	//#endif
+	//	{
+	//		if (Properties.TryGetValue(property.Key, out var obj) && obj is T v)
+	//		{
+	//			value = v;
+	//			return true;
+	//		}
+	//		else
+	//		{
+	//			value = default;
+	//			return false;
+	//		}
+	//	}
 
 	//public T? GetValue<T>(Property<T> property) => (T?)Properties[property.Key];
 

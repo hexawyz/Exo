@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -6,6 +7,7 @@ using System.Runtime.InteropServices;
 namespace DeviceTools;
 
 [StructLayout(LayoutKind.Sequential)]
+[DebuggerDisplay("{ToString()}")]
 public readonly struct PropertyKey : IEquatable<PropertyKey>
 {
 	private static readonly ConcurrentDictionary<PropertyKey, string?> CanonicalNames = new();
@@ -105,13 +107,17 @@ public readonly struct PropertyKey : IEquatable<PropertyKey>
 		}
 
 #if !NETSTANDARD2_0
+#if NET6_0_OR_GREATER
+		return string.Create(CultureInfo.InvariantCulture, $"{CategoryId:B} {PropertyId}");
+#else
 		Span<char> buffer = stackalloc char[49];
 
 		CategoryId.TryFormat(buffer, out _, "B");
 		buffer[38] = ' ';
-		PropertyId.TryFormat(buffer.Slice(39), out int n, default, CultureInfo.InvariantCulture);
+		PropertyId.TryFormat(buffer[39..], out int n, default, CultureInfo.InvariantCulture);
 
 		return buffer.Slice(0, 39 + n).ToString();
+#endif
 #else
 		return CategoryId.ToString("B") + " " + PropertyId.ToString(CultureInfo.InvariantCulture);
 #endif

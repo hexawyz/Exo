@@ -1,5 +1,8 @@
+using System.Diagnostics;
+
 namespace DeviceTools;
 
+[DebuggerDisplay("{Id}")]
 public sealed class DeviceObjectInformation
 {
 	internal static readonly DevicePropertyDictionary EmptyProperties = new([]);
