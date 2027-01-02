@@ -67,6 +67,39 @@ public sealed class AsyncLock
 	// i.e. The only time where we would access it outside the real lock is when a double-release in done. In that case, we would read an updated value and just throw.
 	private nuint _version;
 
+	public Registration Wait(CancellationToken cancellationToken)
+	{
+		var oldState = Interlocked.CompareExchange(ref _state, LockSentinel, null);
+
+		return oldState is null ? new Registration(this, _version) : WaitSlow(oldState, cancellationToken);
+	}
+
+	private Registration WaitSlow(object? oldState, CancellationToken cancellationToken)
+	{
+		cancellationToken.ThrowIfCancellationRequested();
+
+		var tcs = new QueueTaskCompletionSource(cancellationToken);
+		object? newState;
+
+		while (true)
+		{
+			if (oldState is null)
+			{
+				newState = LockSentinel;
+			}
+			else
+			{
+				tcs.Next = Unsafe.As<QueueTaskCompletionSource?>(!ReferenceEquals(oldState, LockSentinel) ? oldState : null);
+				newState = tcs;
+			}
+			if (oldState == (oldState = Interlocked.CompareExchange(ref _state, newState, oldState)))
+			{
+				if (ReferenceEquals(newState, LockSentinel)) return new Registration(this, _version);
+				else return tcs.Task.Result;
+			}
+		}
+	}
+
 	public ValueTask<Registration> WaitAsync(CancellationToken cancellationToken)
 	{
 		var oldState = Interlocked.CompareExchange(ref _state, LockSentinel, null);
