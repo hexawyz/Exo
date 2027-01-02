@@ -1,7 +1,5 @@
 using System.Buffers;
-using System.Buffers.Binary;
 using System.Collections.Immutable;
-using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -70,6 +68,45 @@ public static class BluetoothLeDevice
 
 	private static ImmutableArray<BluetoothLeCharacteristicInformation> ConvertCharacteristics(ReadOnlySpan<NativeMethods.BluetoothLeGattCharacteristic> characteristics)
 		=> MemoryMarshal.Cast<NativeMethods.BluetoothLeGattCharacteristic, BluetoothLeCharacteristicInformation>(characteristics).ToImmutableArray();
+
+	public static unsafe ushort GetCharacteristicValueLength(SafeFileHandle serviceHandle, in BluetoothLeCharacteristicInformation characteristic)
+	{
+		fixed (BluetoothLeCharacteristicInformation* characteristicPointer = &characteristic)
+		{
+			uint result = NativeMethods.BluetoothGattGetCharacteristicValue(serviceHandle, (NativeMethods.BluetoothLeGattCharacteristic*)characteristicPointer, 0, null, out ushort dataSize, NativeMethods.BluetoothGattFlags.None);
+			if (result != 0) Marshal.ThrowExceptionForHR((int)result);
+			return dataSize;
+		}
+	}
+
+	public static unsafe byte[] GetCharacteristicValue(SafeFileHandle serviceHandle, in BluetoothLeCharacteristicInformation characteristic)
+	{
+		fixed (BluetoothLeCharacteristicInformation* characteristicPointer = &characteristic)
+		{
+			uint result = NativeMethods.BluetoothGattGetCharacteristicValue(serviceHandle, (NativeMethods.BluetoothLeGattCharacteristic*)characteristicPointer, 0, null, out ushort dataSize, NativeMethods.BluetoothGattFlags.None);
+			if (result == 0) return [];
+			if (result != NativeMethods.ErrorMoreData) Marshal.ThrowExceptionForHR((int)result);
+			var buffer = new byte[dataSize];
+			fixed (byte* bufferPointer = buffer)
+			{
+				result = NativeMethods.BluetoothGattGetCharacteristicValue(serviceHandle, (NativeMethods.BluetoothLeGattCharacteristic*)characteristicPointer, dataSize, bufferPointer, out dataSize, NativeMethods.BluetoothGattFlags.None);
+				if (result != 0) Marshal.ThrowExceptionForHR((int)result);
+				if (dataSize != buffer.Length) throw new InvalidOperationException();
+			}
+			return buffer;
+		}
+	}
+
+	public static unsafe ushort GetCharacteristicValue(SafeFileHandle serviceHandle, in BluetoothLeCharacteristicInformation characteristic, Memory<byte> buffer)
+	{
+		fixed (BluetoothLeCharacteristicInformation* characteristicPointer = &characteristic)
+		{
+			using var x = buffer.Pin();
+			uint result = NativeMethods.BluetoothGattGetCharacteristicValue(serviceHandle, (NativeMethods.BluetoothLeGattCharacteristic*)characteristicPointer, (ushort)buffer.Length, (byte*)x.Pointer, out ushort dataSize, NativeMethods.BluetoothGattFlags.None);
+			if (dataSize != buffer.Length) throw new InvalidOperationException();
+			return dataSize;
+		}
+	}
 
 	public static unsafe void Write(SafeFileHandle serviceHandle, in BluetoothLeCharacteristicInformation characteristic, ReadOnlySpan<byte> data)
 	{
