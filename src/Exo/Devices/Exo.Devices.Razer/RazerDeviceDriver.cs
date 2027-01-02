@@ -524,7 +524,7 @@ public abstract partial class RazerDeviceDriver :
 		var device = await CreateDeviceAsync
 		(
 			transport,
-			new(notificationDeviceInterfaceName, FileMode.Open, FileAccess.Read, FileShare.Read, 0, true),
+			Device.OpenFileStream(notificationDeviceInterfaceName, DeviceAccess.Read, FileShare.Read),
 			new DeviceNotificationOptions()
 			{
 				StreamIndex = 1,
@@ -533,7 +533,7 @@ public abstract partial class RazerDeviceDriver :
 				ReportLength = notificationReportLength
 			},
 			secondaryNotificationDeviceInterfaceName is not null ?
-				new(secondaryNotificationDeviceInterfaceName, FileMode.Open, FileAccess.Read, FileShare.Read, 0, true) :
+				Device.OpenFileStream(secondaryNotificationDeviceInterfaceName, DeviceAccess.Read, FileShare.Read) :
 				null,
 			new DeviceNotificationOptions()
 			{
@@ -564,9 +564,9 @@ public abstract partial class RazerDeviceDriver :
 	private static async ValueTask<RazerDeviceDriver> CreateDeviceAsync
 	(
 		IRazerProtocolTransport transport,
-		DeviceStream notificationStream,
+		FileStream notificationStream,
 		DeviceNotificationOptions notificationOptions,
-		DeviceStream? secondNotificationStream,
+		FileStream? secondNotificationStream,
 		DeviceNotificationOptions secondNotificationOptions,
 		Optional<IDriverRegistry> driverRegistry,
 		DeviceConnectionType connectionType,

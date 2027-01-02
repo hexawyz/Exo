@@ -25,7 +25,7 @@ public abstract partial class RazerDeviceDriver
 			(
 				IRazerProtocolTransport transport,
 				RazerProtocolPeriodicEventGenerator? periodicEventGenerator,
-				DeviceStream notificationStream,
+				FileStream notificationStream,
 				DeviceNotificationOptions deviceNotificationOptions,
 				IDriverRegistry driverRegistry,
 				in DeviceInformation deviceInformation,

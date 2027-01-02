@@ -15,7 +15,7 @@ public abstract partial class RazerDeviceDriver
 			(
 				IRazerProtocolTransport transport,
 				RazerProtocolPeriodicEventGenerator? periodicEventGenerator,
-				DeviceStream notificationStream,
+				FileStream notificationStream,
 				DeviceNotificationOptions deviceNotificationOptions,
 				DeviceCategory deviceCategory,
 				in DeviceInformation deviceInformation,
@@ -49,7 +49,7 @@ public abstract partial class RazerDeviceDriver
 			(
 				IRazerProtocolTransport transport,
 				RazerProtocolPeriodicEventGenerator? periodicEventGenerator,
-				DeviceStream notificationStream,
+				FileStream notificationStream,
 				DeviceNotificationOptions deviceNotificationOptions,
 				in DeviceInformation deviceInformation,
 				ImmutableArray<RazerLedId> ledIds,
@@ -101,7 +101,7 @@ public abstract partial class RazerDeviceDriver
 			public Keyboard(
 				IRazerProtocolTransport transport,
 				RazerProtocolPeriodicEventGenerator? periodicEventGenerator,
-				DeviceStream notificationStream,
+				FileStream notificationStream,
 				DeviceNotificationOptions deviceNotificationOptions,
 				in DeviceInformation deviceInformation,
 				ImmutableArray<RazerLedId> ledIds,

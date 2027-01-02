@@ -5,11 +5,11 @@ namespace Exo.Devices.Razer;
 
 internal sealed class RazerDeviceNotificationWatcher : IAsyncDisposable
 {
-	private readonly DeviceStream _stream;
+	private readonly FileStream _stream;
 	private readonly CancellationTokenSource _cancellationTokenSource;
 	private readonly Task _readTask;
 
-	public RazerDeviceNotificationWatcher(DeviceStream stream, IRazerDeviceNotificationSink sink, DeviceNotificationOptions deviceNotificationOptions)
+	public RazerDeviceNotificationWatcher(FileStream stream, IRazerDeviceNotificationSink sink, DeviceNotificationOptions deviceNotificationOptions)
 	{
 		_stream = stream;
 		_cancellationTokenSource = new();
@@ -20,13 +20,13 @@ internal sealed class RazerDeviceNotificationWatcher : IAsyncDisposable
 	public async ValueTask DisposeAsync()
 	{
 		_cancellationTokenSource.Cancel();
-		await _readTask.ConfigureAwait(false);
-		await _stream.DisposeAsync().ConfigureAwait(false);
+		await _readTask;
+		await _stream.DisposeAsync();
 	}
 
-	private static async Task ReadAsync(DeviceStream stream, IRazerDeviceNotificationSink sink, Memory<byte> buffer, DeviceNotificationOptions options, CancellationToken cancellationToken)
+	private static async Task ReadAsync(FileStream stream, IRazerDeviceNotificationSink sink, Memory<byte> buffer, DeviceNotificationOptions options, CancellationToken cancellationToken)
 	{
-		while (true)
+		while (!cancellationToken.IsCancellationRequested)
 		{
 			// We should (hopefully) receive data in complete packets, as they are exposed on the wire.
 			int count;
