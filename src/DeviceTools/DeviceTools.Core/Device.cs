@@ -58,7 +58,7 @@ public static class Device
 
 		switch (access)
 		{
-		case DeviceAccess.None: (fileAccess, fileOptions) = (0, 0); break;
+		case DeviceAccess.None: (fileAccess, fileOptions) = (0, FileOptions.Asynchronous); break;
 		case DeviceAccess.Read: (fileAccess, fileOptions) = (FileAccess.Read, FileOptions.Asynchronous | FileOptions.SequentialScan | NoBuffering); break;
 		case DeviceAccess.Write: (fileAccess, fileOptions) = (FileAccess.Write, FileOptions.Asynchronous | FileOptions.SequentialScan | FileOptions.WriteThrough | NoBuffering); break;
 		case DeviceAccess.ReadWrite: (fileAccess, fileOptions) = (FileAccess.ReadWrite, FileOptions.Asynchronous | FileOptions.SequentialScan | FileOptions.WriteThrough | NoBuffering); break;
@@ -139,6 +139,80 @@ public static class Device
 		return handle;
 	}
 #endif
+
+	/// <summary>Opens a <see cref="DeviceStream"/> for the specified device.</summary>
+	/// <remarks>
+	/// <para>
+	/// This method takes care of opening the device stream using proper expected parameters.
+	/// </para>
+	/// <para>
+	/// If <paramref name="access"/> is <see cref="DeviceAccess.None"/>, the stream will be created using <see cref="FileAccess.ReadWrite"/>.
+	/// This is generally fine, as you are not expected to use any reading or writing methods on this stream in this case.
+	/// However, if you want to use a different value, you can instead call <see cref="OpenStreamWithoutAccess(string, FileAccess, FileShare)"/>,
+	/// which will open the device using <see cref="DeviceAccess.None"/> but create the stream with the required <see cref="FileAccess"/>.
+	/// Keep in mind that this is, of course, lying to the <see cref="FileStream"/> implementation, but that is a lie that we need to do.
+	/// </para>
+	/// </remarks>
+	/// <param name="deviceName"></param>
+	/// <param name="access"></param>
+	/// <returns></returns>
+	public static DeviceStream OpenDeviceStream(string deviceName, DeviceAccess access)
+		=> OpenDeviceStream(deviceName, access, FileShare.ReadWrite);
+
+	/// <summary>Opens a <see cref="DeviceStream"/> for the specified device.</summary>
+	/// <remarks>
+	/// <para>
+	/// This method takes care of opening the device stream using proper expected parameters.
+	/// </para>
+	/// <para>
+	/// If <paramref name="access"/> is <see cref="DeviceAccess.None"/>, the stream will be created using <see cref="FileAccess.ReadWrite"/>.
+	/// This is generally fine, as you are not expected to use any reading or writing methods on this stream in this case.
+	/// However, if you want to use a different value, you can instead call <see cref="OpenStreamWithoutAccess(string, FileAccess, FileShare)"/>,
+	/// which will open the device using <see cref="DeviceAccess.None"/> but create the stream with the required <see cref="FileAccess"/>.
+	/// Keep in mind that this is, of course, lying to the <see cref="FileStream"/> implementation, but that is a lie that we need to do.
+	/// </para>
+	/// </remarks>
+	/// <param name="deviceName"></param>
+	/// <param name="access"></param>
+	/// <param name="share"></param>
+	/// <returns></returns>
+	public static DeviceStream OpenDeviceStream(string deviceName, DeviceAccess access, FileShare share)
+		=> new DeviceStream(OpenHandle(deviceName, access, share), access != 0 ? (FileAccess)access : FileAccess.ReadWrite, 0, true);
+
+	public static DeviceStream OpenDeviceStreamWithoutAccess(string deviceName, FileAccess access)
+		=> OpenDeviceStreamWithoutAccess(deviceName, access, FileShare.ReadWrite);
+
+	public static DeviceStream OpenDeviceStreamWithoutAccess(string deviceName, FileAccess access, FileShare share)
+	{
+		if (access == 0) throw new ArgumentOutOfRangeException(nameof(access));
+		return new DeviceStream(OpenHandle(deviceName, 0, share), access, 0, true);
+	}
+
+	/// <summary>Opens a <see cref="FileStream"/> for the specified device.</summary>
+	/// <remarks>
+	/// This method takes care of opening the file stream using proper expected parameters.
+	/// It will explicitly create a <see cref="FileStream"/>, assuming your intent is not rely on any of the <see cref="DeviceStream"/> additions.
+	/// </remarks>
+	/// <param name="deviceName"></param>
+	/// <param name="access"></param>
+	/// <returns></returns>
+	public static FileStream OpenFileStream(string deviceName, DeviceAccess access)
+		=> OpenFileStream(deviceName, access, FileShare.ReadWrite);
+
+	/// <summary>Opens a <see cref="FileStream"/> for the specified device.</summary>
+	/// <remarks>
+	/// This method takes care of opening the file stream using proper expected parameters.
+	/// It will explicitly create a <see cref="FileStream"/>, assuming your intent is not rely on any of the <see cref="DeviceStream"/> additions.
+	/// </remarks>
+	/// <param name="deviceName"></param>
+	/// <param name="access"></param>
+	/// <param name="share"></param>
+	/// <returns></returns>
+	public static FileStream OpenFileStream(string deviceName, DeviceAccess access, FileShare share)
+	{
+		if (access == DeviceAccess.None) throw new ArgumentOutOfRangeException(nameof(access));
+		return new FileStream(OpenHandle(deviceName, access, share), access != 0 ? (FileAccess)access : FileAccess.ReadWrite, 0, true);
+	}
 
 	// TODO: Disable all this code and its dependencies. Unless disproven, we should now be able to rely on DevQuery. If it works out, entirely remove the code.
 #if true
