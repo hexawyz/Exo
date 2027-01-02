@@ -49,7 +49,7 @@ public sealed class DnsSdDiscoverySubsystem :
 	private CancellationTokenSource? _cancellationTokenSource;
 	// Workaround for DNS-SD. Instead of spawning a single watcher for everything, we spawn one watcher for each known service type.
 	private Dictionary<string, Task>? _serviceTypeWatchers;
-	private readonly Lock _lock;
+	private readonly AsyncLock _lock;
 
 	public DnsSdDiscoverySubsystem
 	(
@@ -73,12 +73,12 @@ public sealed class DnsSdDiscoverySubsystem :
 	public override async ValueTask DisposeAsync()
 	{
 		Dictionary<string, Task>? watchers = null;
-		lock (_lock)
+		using (await _lock.WaitAsync(default))
 		{
 			if (Interlocked.Exchange(ref _cancellationTokenSource, null) is { } cts)
 			{
 				cts.Cancel();
-				DisposeSink();
+				await DisposeSinkAsync();
 				watchers = _serviceTypeWatchers;
 				Volatile.Write(ref _serviceTypeWatchers, null);
 			}
@@ -92,36 +92,28 @@ public sealed class DnsSdDiscoverySubsystem :
 		}
 	}
 
-	protected override Task StartAsync(IDiscoverySink<DnsSdInstanceId, DnsSdDiscoveryContext, DnsSdDriverCreationContext> sink, CancellationToken cancellationToken)
+	protected override async Task StartAsync(IDiscoverySink<DnsSdInstanceId, DnsSdDiscoveryContext, DnsSdDriverCreationContext> sink, CancellationToken cancellationToken)
 	{
-		try
+		using (await _lock.WaitAsync(default))
 		{
-			lock (_lock)
+			ObjectDisposedException.ThrowIf(_cancellationTokenSource is null, typeof(DnsSdDiscoverySubsystem));
+
+			if (_serviceTypeWatchers is not null)
 			{
-				ObjectDisposedException.ThrowIf(_cancellationTokenSource is null, typeof(DnsSdDiscoverySubsystem));
-
-				if (_serviceTypeWatchers is not null)
-				{
-					throw new InvalidOperationException("The service has already been started.");
-				}
-
-				_logger.DnsSdDiscoveryStarting();
-
-				_serviceTypeWatchers = new();
-
-				foreach (var serviceType in _serviceTypeFactories.Keys)
-				{
-					_serviceTypeWatchers.Add(serviceType, WatchAsync(serviceType, _cancellationTokenSource.Token));
-				}
-
-				_logger.DnsSdDiscoveryStarted();
+				throw new InvalidOperationException("The service has already been started.");
 			}
+
+			_logger.DnsSdDiscoveryStarting();
+
+			_serviceTypeWatchers = new();
+
+			foreach (var serviceType in _serviceTypeFactories.Keys)
+			{
+				_serviceTypeWatchers.Add(serviceType, WatchAsync(serviceType, _cancellationTokenSource.Token));
+			}
+
+			_logger.DnsSdDiscoveryStarted();
 		}
-		catch (Exception ex)
-		{
-			return Task.FromException(ex);
-		}
-		return Task.CompletedTask;
 	}
 
 	// We cannot browse available services on the network using DNS-SD through DevQuery. (see https://github.com/stammen/dnssd-uwp/issues/8)
@@ -147,7 +139,7 @@ public sealed class DnsSdDiscoverySubsystem :
 				).ConfigureAwait(false))
 			{
 				// Process notifications inside the lock, so that we can allow drivers to report when the device is down in a more consistent way down the road.
-				lock (_lock)
+				using (await _lock.WaitAsync(default))
 				{
 					switch (notification.Kind)
 					{
@@ -184,8 +176,12 @@ public sealed class DnsSdDiscoverySubsystem :
 				}
 			}
 		}
-		catch (Exception ex) when (ex is not OperationCanceledException)
+		catch (OperationCanceledException)
 		{
+		}
+		catch (Exception ex)
+		{
+			// TODO: Log
 		}
 	}
 
@@ -217,7 +213,7 @@ public sealed class DnsSdDiscoverySubsystem :
 
 	internal void OnRemoval(DnsSdDeviceLifetime lifetime)
 	{
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			if (((IDictionary<string, DnsSdDeviceLifetime>)_lifetimes).Remove(new KeyValuePair<string, DnsSdDeviceLifetime>(lifetime.InstanceId, lifetime)))
 			{
@@ -229,7 +225,7 @@ public sealed class DnsSdDiscoverySubsystem :
 
 	internal DnsSdDeviceLifetime CreateLifetime(string instanceId)
 	{
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			if (_lifetimes.ContainsKey(instanceId)) throw new Exception();
 
@@ -241,7 +237,7 @@ public sealed class DnsSdDiscoverySubsystem :
 
 	internal void ReleaseLifetime(DnsSdDeviceLifetime lifetime)
 	{
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			_lifetimes.Remove(lifetime.InstanceId, lifetime);
 		}

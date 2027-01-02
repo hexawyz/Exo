@@ -50,7 +50,7 @@ public sealed class HidDiscoverySubsystem :
 	private readonly IDeviceNotificationService _deviceNotificationService;
 
 	private IDisposable? _deviceNotificationRegistration;
-	private readonly Lock _lock;
+	private readonly AsyncLock _lock;
 
 	public HidDiscoverySubsystem
 	(
@@ -73,42 +73,33 @@ public sealed class HidDiscoverySubsystem :
 
 	public override string FriendlyName => "HID Discovery";
 
-	public override ValueTask DisposeAsync()
+	public override async ValueTask DisposeAsync()
 	{
-		lock (_lock)
+		using (await _lock.WaitAsync(default))
 		{
 			Interlocked.Exchange(ref _deviceNotificationRegistration, null)?.Dispose();
-			DisposeSink();
+			await DisposeSinkAsync();
 		}
-		return ValueTask.CompletedTask;
 	}
 
-	protected override Task StartAsync(IDiscoverySink<SystemDevicePath, HidDiscoveryContext, HidDriverCreationContext> sink, CancellationToken cancellationToken)
+	protected override async Task StartAsync(IDiscoverySink<SystemDevicePath, HidDiscoveryContext, HidDriverCreationContext> sink, CancellationToken cancellationToken)
 	{
-		try
+		using (await _lock.WaitAsync(default))
 		{
-			lock (_lock)
+			if (_deviceNotificationRegistration is not null) throw new InvalidOperationException("The service has already been started.");
+
+			_logger.HidDiscoveryStarting();
+
+			_deviceNotificationRegistration = _deviceNotificationService.RegisterDeviceNotifications(DeviceInterfaceClassGuids.Hid, this);
+
+			foreach (string deviceName in Device.EnumerateAllInterfaces(DeviceInterfaceClassGuids.Hid))
 			{
-				if (_deviceNotificationRegistration is not null) throw new InvalidOperationException("The service has already been started.");
-
-				_logger.HidDiscoveryStarting();
-
-				_deviceNotificationRegistration = _deviceNotificationService.RegisterDeviceNotifications(DeviceInterfaceClassGuids.Hid, this);
-
-				foreach (string deviceName in Device.EnumerateAllInterfaces(DeviceInterfaceClassGuids.Hid))
-				{
-					_logger.HidDeviceArrival(deviceName);
-					sink?.HandleArrival(new(this, deviceName));
-				}
-
-				_logger.HidDiscoveryStarted();
+				_logger.HidDeviceArrival(deviceName);
+				sink?.HandleArrival(new(this, deviceName));
 			}
+
+			_logger.HidDiscoveryStarted();
 		}
-		catch (Exception ex)
-		{
-			return Task.FromException(ex);
-		}
-		return Task.CompletedTask;
 	}
 
 	public override bool TryParseFactory(ImmutableArray<CustomAttributeData> attributes, out HidFactoryDetails details)
@@ -190,7 +181,7 @@ public sealed class HidDiscoverySubsystem :
 	{
 		// Prevent factories from being registered in parallel, so that key conflicts between factories can be avoided mostly deterministically.
 		// Obviously, key conflicts will still depend on the order of discovery of the factories, but they should not exist at all anyway.
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			// First, check that all the keys will avoid a conflict
 			foreach (var key in parsedFactoryDetails.ProductVersions)
@@ -239,7 +230,7 @@ public sealed class HidDiscoverySubsystem :
 
 	void IDeviceNotificationSink.OnDeviceArrival(Guid deviceInterfaceClassGuid, string deviceName)
 	{
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			_logger.HidDeviceArrival(deviceName);
 			TryGetSink()?.HandleArrival(new(this, deviceName));
@@ -248,7 +239,7 @@ public sealed class HidDiscoverySubsystem :
 
 	void IDeviceNotificationSink.OnDeviceRemovePending(Guid deviceInterfaceClassGuid, string deviceName)
 	{
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			TryGetSink()?.HandleRemoval(deviceName);
 		}
@@ -256,7 +247,7 @@ public sealed class HidDiscoverySubsystem :
 
 	void IDeviceNotificationSink.OnDeviceRemoveComplete(Guid deviceInterfaceClassGuid, string deviceName)
 	{
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			_logger.HidDeviceRemoval(deviceName);
 			TryGetSink()?.HandleRemoval(deviceName);
@@ -269,7 +260,7 @@ public sealed class HidDiscoverySubsystem :
 		int count = 0;
 		Guid guid;
 
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			if (_productVersionFactories.TryGetValue(new(deviceId.VendorIdSource, deviceId.VendorId, deviceId.ProductId, deviceId.Version), out guid))
 			{

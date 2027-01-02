@@ -85,13 +85,9 @@ public abstract class DiscoveryService<TSelf, TFactory, TKey, TParsedFactoryDeta
 	/// <summary></summary>
 	/// <remarks>This method can be entirely substituted, as long as implementors call <see cref="DisposeSink"/>, which is the only thing this implementation does.</remarks>
 	/// <returns></returns>
-	public override ValueTask DisposeAsync()
-	{
-		DisposeSink();
-		return ValueTask.CompletedTask;
-	}
+	public override async ValueTask DisposeAsync() => await DisposeSinkAsync();
 
-	protected void DisposeSink()
+	protected async ValueTask DisposeSinkAsync()
 	{
 		if (Interlocked.Exchange(ref _sinkOrTaskCompletionSource, null) is { } obj)
 		{
@@ -108,7 +104,7 @@ public abstract class DiscoveryService<TSelf, TFactory, TKey, TParsedFactoryDeta
 			{
 				sink = (IDiscoverySink<TKey, TDiscoveryContext, TCreationContext>)obj;
 			}
-			sink.Dispose();
+			await sink.DisposeAsync();
 		}
 	}
 
@@ -132,11 +128,11 @@ public abstract class DiscoveryService<TSelf, TFactory, TKey, TParsedFactoryDeta
 			TCreationContext,
 			TComponent,
 			TResult
-		>(Unsafe.As<TSelf>(this)).ConfigureAwait(false);
+		>(Unsafe.As<TSelf>(this));
 
 		if (!tcs.TrySetResult(sink) || Interlocked.CompareExchange(ref _sinkOrTaskCompletionSource, sink, tcs) != tcs)
 		{
-			sink.Dispose();
+			await sink.DisposeAsync();
 		}
 	}
 

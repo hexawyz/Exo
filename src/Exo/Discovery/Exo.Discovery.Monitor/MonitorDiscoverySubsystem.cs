@@ -55,7 +55,7 @@ public sealed class MonitorDiscoverySubsystem :
 	private readonly IDeviceNotificationService _deviceNotificationService;
 	internal II2cBusProvider I2CBusProvider { get; }
 	private IDisposable? _monitorNotificationRegistration;
-	private readonly Lock _lock;
+	private readonly AsyncLock _lock;
 
 	public MonitorDiscoverySubsystem
 	(
@@ -79,45 +79,36 @@ public sealed class MonitorDiscoverySubsystem :
 
 	public override string FriendlyName => "Monitor Discovery";
 
-	public override ValueTask DisposeAsync()
+	public override async ValueTask DisposeAsync()
 	{
-		lock (_lock)
+		using (await _lock.WaitAsync(default))
 		{
 			Interlocked.Exchange(ref _monitorNotificationRegistration, null)?.Dispose();
-			DisposeSink();
+			await DisposeSinkAsync();
 		}
-		return ValueTask.CompletedTask;
 	}
 
-	protected override Task StartAsync(IDiscoverySink<SystemDevicePath, MonitorDiscoveryContext, MonitorDriverCreationContext> sink, CancellationToken cancellationToken)
+	protected override async Task StartAsync(IDiscoverySink<SystemDevicePath, MonitorDiscoveryContext, MonitorDriverCreationContext> sink, CancellationToken cancellationToken)
 	{
-		try
+		using (await _lock.WaitAsync(default))
 		{
-			lock (_lock)
+			if (_monitorNotificationRegistration is not null)
 			{
-				if (_monitorNotificationRegistration is not null)
-				{
-					throw new InvalidOperationException("The service has already been started.");
-				}
-
-				_logger.MonitorDiscoveryStarting();
-
-				_monitorNotificationRegistration = _deviceNotificationService.RegisterDeviceNotifications(DeviceInterfaceClassGuids.Monitor, this);
-
-				foreach (string deviceName in Device.EnumerateAllInterfaces(DeviceInterfaceClassGuids.Monitor))
-				{
-					_logger.MonitorDeviceArrival(deviceName);
-					sink.HandleArrival(new(_contextLogger, this, deviceName));
-				}
-
-				_logger.MonitorDiscoveryStarted();
+				throw new InvalidOperationException("The service has already been started.");
 			}
+
+			_logger.MonitorDiscoveryStarting();
+
+			_monitorNotificationRegistration = _deviceNotificationService.RegisterDeviceNotifications(DeviceInterfaceClassGuids.Monitor, this);
+
+			foreach (string deviceName in Device.EnumerateAllInterfaces(DeviceInterfaceClassGuids.Monitor))
+			{
+				_logger.MonitorDeviceArrival(deviceName);
+				sink.HandleArrival(new(_contextLogger, this, deviceName));
+			}
+
+			_logger.MonitorDiscoveryStarted();
 		}
-		catch (Exception ex)
-		{
-			return Task.FromException(ex);
-		}
-		return Task.CompletedTask;
 	}
 
 	public override bool TryParseFactory(ImmutableArray<CustomAttributeData> attributes, [NotNullWhen(true)] out MonitorFactoryDetails parsedFactoryDetails)
@@ -263,7 +254,7 @@ public sealed class MonitorDiscoverySubsystem :
 
 	void IDeviceNotificationSink.OnDeviceArrival(Guid deviceInterfaceClassGuid, string deviceName)
 	{
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			_logger.MonitorDeviceArrival(deviceName);
 			TryGetSink()?.HandleArrival(new(_contextLogger, this, deviceName));
@@ -272,7 +263,7 @@ public sealed class MonitorDiscoverySubsystem :
 
 	void IDeviceNotificationSink.OnDeviceRemovePending(Guid deviceInterfaceClassGuid, string deviceName)
 	{
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			TryGetSink()?.HandleRemoval(deviceName);
 		}
@@ -280,7 +271,7 @@ public sealed class MonitorDiscoverySubsystem :
 
 	void IDeviceNotificationSink.OnDeviceRemoveComplete(Guid deviceInterfaceClassGuid, string deviceName)
 	{
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			_logger.MonitorDeviceRemoval(deviceName);
 			TryGetSink()?.HandleRemoval(deviceName);
@@ -293,7 +284,7 @@ public sealed class MonitorDiscoverySubsystem :
 		int count = 0;
 		Guid guid;
 
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			if (_productFactories.TryGetValue(new(deviceId.VendorIdSource, deviceId.VendorId, deviceId.ProductId), out guid))
 			{

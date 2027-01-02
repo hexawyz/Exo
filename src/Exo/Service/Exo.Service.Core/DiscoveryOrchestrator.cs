@@ -53,9 +53,16 @@ internal class DiscoveryOrchestrator : IDiscoveryOrchestrator
 		public TDiscoveryService Service { get; }
 		public override Type Type => typeof(TDiscoveryService);
 
-		public void Dispose()
+		public async ValueTask DisposeAsync()
 		{
-			// TODO
+			using (await _arrivalPreparationLock.WaitAsync(default))
+			{
+				var allKeys = _states.Keys.ToArray();
+				foreach (var key in allKeys)
+				{
+					await HandleRemovalAsync(key, default);
+				}
+			}
 		}
 
 		public override Task StartAsync(CancellationToken cancellationToken) => Service.StartAsync(cancellationToken);

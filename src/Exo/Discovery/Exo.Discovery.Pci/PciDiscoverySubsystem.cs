@@ -54,7 +54,7 @@ public sealed class PciDiscoverySubsystem :
 
 	private IDisposable? _displayAdapterNotificationRegistration;
 	private IDisposable? _displayDeviceArrivalDeviceNotificationRegistration;
-	private readonly Lock _lock;
+	private readonly AsyncLock _lock;
 
 	public PciDiscoverySubsystem
 	(
@@ -79,53 +79,44 @@ public sealed class PciDiscoverySubsystem :
 
 	public override string FriendlyName => "PCI Discovery";
 
-	public override ValueTask DisposeAsync()
+	public override async ValueTask DisposeAsync()
 	{
-		lock (_lock)
+		using (await _lock.WaitAsync(default))
 		{
 			Interlocked.Exchange(ref _displayAdapterNotificationRegistration, null)?.Dispose();
 			Interlocked.Exchange(ref _displayDeviceArrivalDeviceNotificationRegistration, null)?.Dispose();
-			DisposeSink();
+			await DisposeSinkAsync();
 		}
-		return ValueTask.CompletedTask;
 	}
 
-	protected override Task StartAsync(IDiscoverySink<SystemDevicePath, PciDiscoveryContext, PciDriverCreationContext> sink, CancellationToken cancellationToken)
+	protected override async Task StartAsync(IDiscoverySink<SystemDevicePath, PciDiscoveryContext, PciDriverCreationContext> sink, CancellationToken cancellationToken)
 	{
-		try
+		using (await _lock.WaitAsync(default))
 		{
-			lock (_lock)
+			if (_displayAdapterNotificationRegistration is not null || _displayDeviceArrivalDeviceNotificationRegistration is not null)
 			{
-				if (_displayAdapterNotificationRegistration is not null || _displayDeviceArrivalDeviceNotificationRegistration is not null)
-				{
-					throw new InvalidOperationException("The service has already been started.");
-				}
-
-				_logger.PciDiscoveryStarting();
-
-				_displayAdapterNotificationRegistration = _deviceNotificationService.RegisterDeviceNotifications(DeviceInterfaceClassGuids.DisplayAdapter, this);
-				_displayDeviceArrivalDeviceNotificationRegistration = _deviceNotificationService.RegisterDeviceNotifications(DeviceInterfaceClassGuids.DisplayDeviceArrival, this);
-
-				// NB: Not very intuitive, but GUID_DISPLAY_DEVICE_ARRIVAL will actually return all GPUs,
-				// while GUID_DEVINTERFACE_DISPLAY_ADAPTER would return only those with display connections.
-				// This is actually explained here, but I missed it the first time I investigated which one to use:
-				// https://learn.microsoft.com/en-us/windows-hardware/drivers/install/guid-devinterface-display-adapter
-				foreach (string deviceName in Device.EnumerateAllInterfaces(DeviceInterfaceClassGuids.DisplayDeviceArrival))
-				{
-					if (IsBasicDisplayDevice(deviceName) || IsBasicRender(deviceName)) continue;
-
-					_logger.DisplayAdapterDeviceArrival(deviceName);
-					sink?.HandleArrival(new(this, deviceName));
-				}
-
-				_logger.PciDiscoveryStarted();
+				throw new InvalidOperationException("The service has already been started.");
 			}
+
+			_logger.PciDiscoveryStarting();
+
+			_displayAdapterNotificationRegistration = _deviceNotificationService.RegisterDeviceNotifications(DeviceInterfaceClassGuids.DisplayAdapter, this);
+			_displayDeviceArrivalDeviceNotificationRegistration = _deviceNotificationService.RegisterDeviceNotifications(DeviceInterfaceClassGuids.DisplayDeviceArrival, this);
+
+			// NB: Not very intuitive, but GUID_DISPLAY_DEVICE_ARRIVAL will actually return all GPUs,
+			// while GUID_DEVINTERFACE_DISPLAY_ADAPTER would return only those with display connections.
+			// This is actually explained here, but I missed it the first time I investigated which one to use:
+			// https://learn.microsoft.com/en-us/windows-hardware/drivers/install/guid-devinterface-display-adapter
+			foreach (string deviceName in Device.EnumerateAllInterfaces(DeviceInterfaceClassGuids.DisplayDeviceArrival))
+			{
+				if (IsBasicDisplayDevice(deviceName) || IsBasicRender(deviceName)) continue;
+
+				_logger.DisplayAdapterDeviceArrival(deviceName);
+				sink?.HandleArrival(new(this, deviceName));
+			}
+
+			_logger.PciDiscoveryStarted();
 		}
-		catch (Exception ex)
-		{
-			return Task.FromException(ex);
-		}
-		return Task.CompletedTask;
 	}
 
 	public override bool TryParseFactory(ImmutableArray<CustomAttributeData> attributes, [NotNullWhen(true)] out PciFactoryDetails parsedFactoryDetails)
@@ -270,7 +261,7 @@ public sealed class PciDiscoverySubsystem :
 	{
 		if (IsBasicDisplayDevice(deviceName) || IsBasicRender(deviceName)) return;
 
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			_logger.DisplayAdapterDeviceArrival(deviceName);
 			TryGetSink()?.HandleArrival(new(this, deviceName));
@@ -281,7 +272,7 @@ public sealed class PciDiscoverySubsystem :
 	{
 		if (IsBasicDisplayDevice(deviceName) || IsBasicRender(deviceName)) return;
 
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			TryGetSink()?.HandleRemoval(deviceName);
 		}
@@ -291,7 +282,7 @@ public sealed class PciDiscoverySubsystem :
 	{
 		if (IsBasicDisplayDevice(deviceName) || IsBasicRender(deviceName)) return;
 
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			_logger.DisplayAdapterDeviceRemoval(deviceName);
 			TryGetSink()?.HandleRemoval(deviceName);
@@ -304,7 +295,7 @@ public sealed class PciDiscoverySubsystem :
 		int count = 0;
 		Guid guid;
 
-		lock (_lock)
+		using (_lock.Wait(default))
 		{
 			if (_productVersionFactories.TryGetValue(new(deviceId.VendorIdSource, deviceId.VendorId, deviceId.ProductId, deviceId.Version), out guid))
 			{
