@@ -139,7 +139,7 @@ public partial class KrakenDriver :
 		DeviceStream winUsbDevice;
 		try
 		{
-			winUsbDevice = new DeviceStream(Device.OpenHandle(winUsbDeviceInterfaceName, DeviceAccess.ReadWrite), FileAccess.ReadWrite, 0, true);
+			winUsbDevice = Device.OpenDeviceStream(winUsbDeviceInterfaceName, DeviceAccess.ReadWrite);
 		}
 		catch (UnauthorizedAccessException)
 		{

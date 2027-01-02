@@ -385,7 +385,7 @@ internal sealed class DeathAdderNewTransport : DeathAdderTransport
 
 	private readonly byte[] _buffer;
 
-	public DeathAdderNewTransport() : base(new(Device.OpenHandle(@"\\.\DANew", DeviceAccess.None, FileShare.ReadWrite), FileAccess.ReadWrite, 0, true))
+	public DeathAdderNewTransport() : base(Device.OpenDeviceStream(@"\\.\DANew", DeviceAccess.None, FileShare.ReadWrite))
 	{
 		_buffer = GC.AllocateUninitializedArray<byte>(4, true);
 	}
@@ -423,7 +423,7 @@ internal sealed class RzUddTransport : DeathAdderTransport
 		string razerDriverDeviceName;
 
 		var buffers = GC.AllocateUninitializedArray<byte>(24 + 640, true);
-		using (var razerUddDevice = new HidDeviceStream(Device.OpenHandle(@"\\.\RzUdd", DeviceAccess.None, FileShare.ReadWrite), FileAccess.ReadWrite, 0, true))
+		using (var razerUddDevice = Device.OpenDeviceStream(@"\\.\RzUdd", DeviceAccess.None, FileShare.ReadWrite))
 		{
 			var inputBuffer = MemoryMarshal.CreateFromPinnedArray(buffers, 0, 24);
 			var outputBuffer = MemoryMarshal.CreateFromPinnedArray(buffers, 24, 32);
@@ -446,7 +446,7 @@ internal sealed class RzUddTransport : DeathAdderTransport
 			}
 		}
 
-		return new(new HidDeviceStream(Device.OpenHandle(razerDriverDeviceName, DeviceAccess.None, FileShare.ReadWrite), FileAccess.ReadWrite, 0, true), buffers);
+		return new(Device.OpenDeviceStream(razerDriverDeviceName, DeviceAccess.None, FileShare.ReadWrite), buffers);
 	}
 
 	private readonly byte[] _buffer;
