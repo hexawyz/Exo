@@ -132,6 +132,7 @@ System.Devices.PlaybackTitle,{3633de59-6825-4381-a49b-9f6ba13a1471},3,String,Tru
 System.Devices.RemainingDuration,{3633de59-6825-4381-a49b-9f6ba13a1471},4,UInt64,True
 System.Devices.PlaybackPositionPercent,{3633de59-6825-4381-a49b-9f6ba13a1471},5,UInt32,True
 System.Devices.SafeRemovalRequired,{afd97640-86a3-4210-b67c-289c41aabe55},2,Boolean,True
+System.Devices.InterfaceFriendlyName,{026e516e-b814-414b-83cd-856d6fef4822},2,String,False
 System.Devices.InterfaceEnabled,{026e516e-b814-414b-83cd-856d6fef4822},3,Boolean,True
 System.Devices.InterfaceClassGuid,{026e516e-b814-414b-83cd-856d6fef4822},4,Guid,True
 System.Devices.RestrictedInterface,{026e516e-b814-414b-83cd-856d6fef4822},6,Boolean,True
